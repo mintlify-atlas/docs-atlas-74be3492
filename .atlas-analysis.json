@@ -1,0 +1,102 @@
+{
+  "projectType": "sdk-library",
+  "projectName": "Observatory",
+  "projectDescription": "AI agent observability and instrumentation SDKs for TypeScript and Python with local-first visualization",
+  "theme": "palm",
+  "primaryColor": "#1b7df5",
+  "lightColor": "#fc7832",
+  "darkColor": null,
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": [
+              "introduction",
+              "quickstart"
+            ]
+          },
+          {
+            "group": "Frameworks",
+            "pages": [
+              "frameworks/ai-sdk",
+              "frameworks/claude",
+              "frameworks/mastra",
+              "frameworks/custom"
+            ]
+          },
+          {
+            "group": "SDKs",
+            "pages": [
+              "sdks/typescript",
+              "sdks/python"
+            ]
+          },
+          {
+            "group": "Features",
+            "pages": [
+              "features/local-mode",
+              "features/widget",
+              "features/feedback",
+              "features/opentelemetry"
+            ]
+          },
+          {
+            "group": "Guides",
+            "pages": [
+              "guides/configuration",
+              "guides/sessions-and-runs",
+              "guides/metadata",
+              "guides/troubleshooting"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "API Reference",
+        "groups": [
+          {
+            "group": "TypeScript",
+            "pages": [
+              "api/typescript/otel",
+              "api/typescript/custom",
+              "api/typescript/claude",
+              "api/typescript/mastra",
+              "api/typescript/widget"
+            ]
+          },
+          {
+            "group": "Python",
+            "pages": [
+              "api/python/overview",
+              "api/python/run",
+              "api/python/step",
+              "api/python/tool-call",
+              "api/python/litellm"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "Local-first observability with no account required",
+    "OpenTelemetry integration for Vercel AI SDK",
+    "Real-time trace visualization widget",
+    "Multi-framework support (AI SDK, Claude, Mastra)",
+    "Manual instrumentation for custom agents",
+    "Feedback submission API",
+    "TypeScript and Python SDKs"
+  ],
+  "publicApiSurface": [
+    "@contextcompany/otel - registerOTelTCC()",
+    "@contextcompany/widget - Auto-loading widget",
+    "@contextcompany/claude - instrumentClaudeAgent()",
+    "@contextcompany/custom - run(), step(), toolCall(), sendRun()",
+    "@contextcompany/mastra - Mastra integration",
+    "contextcompany (Python) - run(), step(), tool_call()",
+    "submitFeedback() - Available in all packages"
+  ]
+}
