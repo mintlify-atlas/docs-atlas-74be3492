@@ -45,10 +45,10 @@ Register the TCC span processor in your OpenTelemetry configuration:
 Registers The Context Company's OpenTelemetry span processor to automatically capture AI SDK telemetry.
 
 ```typescript
-function registerOTelTCC(options?: TCCSpanProcessorOptions): void
+function registerOTelTCC(options?: RegisterOpts): void
 ```
 
-<ParamField path="options" type="TCCSpanProcessorOptions" optional>
+<ParamField path="options" type="RegisterOpts" optional>
   Configuration options for the span processor.
   
   <Expandable title="properties">
@@ -56,16 +56,24 @@ function registerOTelTCC(options?: TCCSpanProcessorOptions): void
       TCC API key. If not provided, reads from `TCC_API_KEY` environment variable.
     </ParamField>
     
-    <ParamField path="otlpUrl" type="string" optional>
-      Custom OTLP endpoint URL. Defaults to TCC's production or development endpoint based on API key prefix.
+    <ParamField path="url" type="string" optional>
+      Custom endpoint URL. Defaults to TCC's production or development endpoint based on API key prefix.
     </ParamField>
     
     <ParamField path="baseProcessor" type="SpanProcessor" optional>
-      Custom OpenTelemetry span processor. Defaults to `RunBatchSpanProcessor`.
+      Custom OpenTelemetry span processor to chain with TCC processor.
+    </ParamField>
+    
+    <ParamField path="config" type="Partial<Configuration>" optional>
+      Additional Vercel OTEL configuration options to pass through.
     </ParamField>
     
     <ParamField path="debug" type="boolean" optional>
       Enable debug logging to console.
+    </ParamField>
+    
+    <ParamField path="local" type="boolean" optional>
+      Enable local-first mode. When true, starts a WebSocket server and uses local span exporter. No API key required if only using local mode.
     </ParamField>
   </Expandable>
 </ParamField>
@@ -76,7 +84,11 @@ The OpenTelemetry span processor class that filters and exports AI SDK spans.
 
 ```typescript
 class TCCSpanProcessor implements SpanProcessor {
-  constructor(options?: TCCSpanProcessorOptions);
+  constructor(options?: {
+    apiKey?: string;
+    url?: string;
+    baseProcessor?: SpanProcessor;
+  });
   onStart(span: Span, parentContext: Context): void;
   onEnd(span: ReadableSpan): void;
   shutdown(): Promise<void>;
@@ -84,8 +96,22 @@ class TCCSpanProcessor implements SpanProcessor {
 }
 ```
 
-<ParamField path="options" type="TCCSpanProcessorOptions" optional>
-  Same configuration options as `registerOTelTCC`.
+<ParamField path="options" type="object" optional>
+  Configuration options for the span processor.
+  
+  <Expandable title="properties">
+    <ParamField path="apiKey" type="string" optional>
+      TCC API key. If not provided, reads from `TCC_API_KEY` environment variable.
+    </ParamField>
+    
+    <ParamField path="url" type="string" optional>
+      Custom endpoint URL.
+    </ParamField>
+    
+    <ParamField path="baseProcessor" type="SpanProcessor" optional>
+      Base processor to chain with.
+    </ParamField>
+  </Expandable>
 </ParamField>
 
 <Info>
@@ -97,24 +123,32 @@ class TCCSpanProcessor implements SpanProcessor {
 Submit user feedback for a specific run.
 
 ```typescript
-function submitFeedback(params: FeedbackParams): Promise<void>
+function submitFeedback(params: {
+  runId: string;
+  score?: "thumbs_up" | "thumbs_down";
+  text?: string;
+}): Promise<Response | undefined>
 ```
 
-<ParamField path="params" type="FeedbackParams" required>
+<ParamField path="params" type="object" required>
   <Expandable title="properties">
     <ParamField path="runId" type="string" required>
       The unique identifier of the run to attach feedback to.
     </ParamField>
     
-    <ParamField path="score" type="number" optional>
-      Numerical score (e.g., 1-5 rating).
+    <ParamField path="score" type='"thumbs_up" | "thumbs_down"' optional>
+      Feedback score as thumbs up or thumbs down. At least one of `score` or `text` must be provided.
     </ParamField>
     
-    <ParamField path="comment" type="string" optional>
-      Text feedback from the user.
+    <ParamField path="text" type="string" optional>
+      Text feedback from the user. Maximum 2000 characters. At least one of `score` or `text` must be provided.
     </ParamField>
   </Expandable>
 </ParamField>
+
+<ResponseField name="return" type="Promise<Response | undefined>">
+  Returns the fetch Response object if successful, or undefined if the request fails or validation errors occur.
+</ResponseField>
 
 ## Environment Variables
 
@@ -151,8 +185,8 @@ console.log(result.text);
 // Optionally submit user feedback
 await submitFeedback({
   runId: result.runId,
-  score: 5,
-  comment: 'Great explanation!',
+  score: 'thumbs_up',
+  text: 'Great explanation!',
 });
 ```
 

@@ -119,21 +119,25 @@ The wrapped SDK preserves all original SDK properties and methods, with the `que
 Submit user feedback for a specific run.
 
 ```typescript
-function submitFeedback(params: FeedbackParams): Promise<void>
+function submitFeedback(params: {
+  runId: string;
+  score?: "thumbs_up" | "thumbs_down";
+  text?: string;
+}): Promise<Response | undefined>
 ```
 
-<ParamField path="params" type="FeedbackParams" required>
+<ParamField path="params" type="object" required>
   <Expandable title="properties">
     <ParamField path="runId" type="string" required>
       The unique identifier of the run to attach feedback to.
     </ParamField>
     
-    <ParamField path="score" type="number" optional>
-      Numerical score (e.g., 1-5 rating).
+    <ParamField path="score" type='"thumbs_up" | "thumbs_down"' optional>
+      Feedback score as thumbs up or thumbs down.
     </ParamField>
     
-    <ParamField path="comment" type="string" optional>
-      Text feedback from the user.
+    <ParamField path="text" type="string" optional>
+      Text feedback from the user. Maximum 2000 characters.
     </ParamField>
   </Expandable>
 </ParamField>
