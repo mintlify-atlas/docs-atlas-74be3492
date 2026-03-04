@@ -1,0 +1,435 @@
+---
+title: '@contextcompany/widget'
+description: 'Embeddable feedback widget for collecting user feedback'
+---
+
+The `@contextcompany/widget` package provides a lightweight, embeddable feedback widget that allows users to submit feedback directly from your application. The widget uses Shadow DOM for style isolation and can be auto-loaded or manually initialized.
+
+## Installation
+
+```bash
+npm install @contextcompany/widget
+```
+
+## Quick Start
+
+<Tabs>
+  <Tab title="Auto-Loading (Script Tag)">
+    The widget can be auto-loaded by including it via script tag. It will automatically initialize on page load:
+
+    ```html
+    <!-- Add to your HTML -->
+    <script src="https://unpkg.com/@contextcompany/widget"></script>
+    ```
+
+    The widget will appear automatically and be accessible via `window.TCCWidget`:
+
+    ```javascript
+    // Cleanup if needed
+    window.TCCWidget.cleanup();
+    ```
+  </Tab>
+  <Tab title="Manual Initialization">
+    For more control, import and initialize the widget manually:
+
+    ```typescript
+    import { initWidget } from '@contextcompany/widget';
+
+    // Initialize the widget
+    const cleanup = initWidget({
+      enabled: true,
+      onMount: () => {
+        console.log('Widget mounted!');
+      },
+    });
+
+    // Later, cleanup when needed
+    cleanup();
+    ```
+  </Tab>
+  <Tab title="React">
+    Use the widget in React with proper lifecycle management:
+
+    ```tsx
+    import { useEffect } from 'react';
+    import { initWidget } from '@contextcompany/widget';
+
+    function App() {
+      useEffect(() => {
+        const cleanup = initWidget({
+          enabled: true,
+          onMount: () => {
+            console.log('Widget ready');
+          },
+        });
+
+        return cleanup;
+      }, []);
+
+      return <div>{/* Your app */}</div>;
+    }
+    ```
+  </Tab>
+  <Tab title="Next.js">
+    Initialize the widget in a client component:
+
+    ```tsx
+    'use client';
+
+    import { useEffect } from 'react';
+    import { initWidget } from '@contextcompany/widget';
+
+    export default function WidgetProvider() {
+      useEffect(() => {
+        const cleanup = initWidget({ enabled: true });
+        return cleanup;
+      }, []);
+
+      return null;
+    }
+    ```
+
+    Then include it in your layout:
+
+    ```tsx
+    // app/layout.tsx
+    import WidgetProvider from './widget-provider';
+
+    export default function RootLayout({ children }) {
+      return (
+        <html>
+          <body>
+            {children}
+            <WidgetProvider />
+          </body>
+        </html>
+      );
+    }
+    ```
+  </Tab>
+</Tabs>
+
+## API Reference
+
+### initWidget
+
+Initializes the feedback widget and mounts it to the page.
+
+```typescript
+function initWidget(options?: WidgetOptions): (() => void) | undefined
+```
+
+<ParamField path="options" type="WidgetOptions" optional>
+  Configuration options for the widget.
+  
+  <Expandable title="properties">
+    <ParamField path="enabled" type="boolean" optional default={true}>
+      Whether the widget should be enabled. Set to `false` to prevent initialization (useful for conditional loading based on environment).
+    </ParamField>
+    
+    <ParamField path="onMount" type="() => void" optional>
+      Callback function called when the widget is successfully mounted to the DOM.
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+<ResponseField name="cleanup" type="(() => void) | undefined">
+  Returns a cleanup function that removes the widget from the DOM. Returns `undefined` if the widget was not initialized (e.g., when `enabled: false` or when `window` is not available).
+</ResponseField>
+
+**Examples:**
+
+```typescript
+// Basic initialization
+const cleanup = initWidget();
+
+// With options
+const cleanup = initWidget({
+  enabled: process.env.NODE_ENV === 'production',
+  onMount: () => {
+    console.log('Widget is ready');
+  },
+});
+
+// Cleanup when done
+if (cleanup) cleanup();
+```
+
+### cleanup
+
+Removes the widget from the DOM and cleans up resources.
+
+```typescript
+function cleanup(): void
+```
+
+This function is also returned by `initWidget` for convenience.
+
+**Example:**
+
+```typescript
+import { cleanup } from '@contextcompany/widget';
+
+// Remove the widget
+cleanup();
+```
+
+### WidgetOptions
+
+Configuration object for the widget.
+
+```typescript
+interface WidgetOptions {
+  enabled?: boolean;
+  onMount?: () => void;
+}
+```
+
+<ParamField path="enabled" type="boolean" optional default={true}>
+  Controls whether the widget should be initialized. Useful for conditional loading:
+  
+  ```typescript
+  initWidget({
+    enabled: process.env.NODE_ENV === 'production',
+  });
+  ```
+</ParamField>
+
+<ParamField path="onMount" type="() => void" optional>
+  Callback executed after the widget is mounted to the DOM. Use this for initialization logic or analytics:
+  
+  ```typescript
+  initWidget({
+    onMount: () => {
+      analytics.track('Widget Loaded');
+    },
+  });
+  ```
+</ParamField>
+
+## Global API (Auto-Loading)
+
+When using the script tag auto-loading method, the widget is available globally:
+
+```typescript
+window.TCCWidget = {
+  init: (options?: WidgetOptions) => (() => void) | undefined;
+  cleanup: () => void;
+}
+```
+
+**Example:**
+
+```html
+<script src="https://unpkg.com/@contextcompany/widget"></script>
+<script>
+  // Re-initialize with custom options
+  window.TCCWidget.cleanup();
+  window.TCCWidget.init({
+    enabled: true,
+    onMount: () => console.log('Reinitialized'),
+  });
+</script>
+```
+
+## Features
+
+### Shadow DOM Isolation
+
+The widget uses Shadow DOM for complete style isolation:
+
+- No CSS conflicts with your application
+- Widget styles are scoped and won't leak
+- Your application styles won't affect the widget
+- Consistent appearance across different host environments
+
+### Lightweight & Performant
+
+- Small bundle size
+- Lazy-loaded styles
+- No external dependencies
+- Minimal performance impact
+
+### SSR Compatible
+
+The widget safely handles server-side rendering:
+
+```typescript
+// Automatically checks for window
+initWidget(); // Safe to call on server (no-op)
+```
+
+### Multiple Initialization Prevention
+
+The widget prevents duplicate initialization:
+
+```typescript
+initWidget(); // Initializes
+initWidget(); // Logs warning: "Widget already initialized"
+```
+
+## Usage Patterns
+
+### Conditional Loading
+
+Only load the widget in specific environments:
+
+```typescript
+initWidget({
+  enabled: 
+    process.env.NODE_ENV === 'production' &&
+    !window.location.hostname.includes('staging'),
+});
+```
+
+### With Feature Flags
+
+Integrate with feature flag systems:
+
+```typescript
+import { initWidget } from '@contextcompany/widget';
+import { featureFlags } from './flags';
+
+initWidget({
+  enabled: featureFlags.feedbackWidget,
+  onMount: () => {
+    analytics.track('Feedback Widget Enabled');
+  },
+});
+```
+
+### With User Authentication
+
+Load the widget only for authenticated users:
+
+```typescript
+import { useEffect } from 'react';
+import { useAuth } from './auth';
+import { initWidget } from '@contextcompany/widget';
+
+function App() {
+  const { isAuthenticated } = useAuth();
+
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    
+    const cleanup = initWidget();
+    return cleanup;
+  }, [isAuthenticated]);
+
+  return <div>{/* app */}</div>;
+}
+```
+
+### Dynamic Enable/Disable
+
+Toggle the widget based on user actions:
+
+```typescript
+import { useState, useEffect } from 'react';
+import { initWidget, cleanup } from '@contextcompany/widget';
+
+function App() {
+  const [widgetEnabled, setWidgetEnabled] = useState(false);
+
+  useEffect(() => {
+    if (!widgetEnabled) {
+      cleanup();
+      return;
+    }
+    
+    const cleanupFn = initWidget();
+    return cleanupFn;
+  }, [widgetEnabled]);
+
+  return (
+    <div>
+      <button onClick={() => setWidgetEnabled(!widgetEnabled)}>
+        {widgetEnabled ? 'Disable' : 'Enable'} Feedback
+      </button>
+    </div>
+  );
+}
+```
+
+### With Analytics
+
+Track widget usage:
+
+```typescript
+initWidget({
+  onMount: () => {
+    // Track widget load
+    analytics.track('Feedback Widget Loaded', {
+      timestamp: new Date(),
+      page: window.location.pathname,
+    });
+  },
+});
+```
+
+## Styling
+
+The widget comes with built-in styles using Tailwind CSS. Since it uses Shadow DOM, your application styles won't affect the widget, and the widget styles won't leak into your application.
+
+<Info>
+  The widget's appearance is controlled internally and cannot be customized via external CSS. This ensures a consistent experience across all implementations.
+</Info>
+
+## Browser Support
+
+The widget supports all modern browsers with Shadow DOM support:
+
+- Chrome 53+
+- Firefox 63+
+- Safari 10.1+
+- Edge 79+
+
+## Troubleshooting
+
+### Widget not appearing
+
+1. Check browser console for errors
+2. Verify `window` object exists (client-side only)
+3. Ensure `enabled` is not set to `false`
+4. Check if widget was already initialized
+
+### Duplicate initialization warning
+
+```typescript
+// Clear existing widget before reinitializing
+cleanup();
+const newCleanup = initWidget();
+```
+
+### SSR/SSG errors
+
+Ensure the widget is only initialized on the client:
+
+```typescript
+if (typeof window !== 'undefined') {
+  initWidget();
+}
+```
+
+Or use dynamic imports in Next.js:
+
+```typescript
+import dynamic from 'next/dynamic';
+
+const WidgetProvider = dynamic(
+  () => import('./widget-provider'),
+  { ssr: false }
+);
+```
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Submit Feedback API" icon="code" href="/api/typescript/custom#submitfeedback">
+    Programmatically submit feedback
+  </Card>
+  <Card title="View Feedback" icon="chart-line" href="https://app.thecontext.company">
+    View collected feedback in the dashboard
+  </Card>
+</CardGroup>

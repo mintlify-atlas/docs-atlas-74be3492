@@ -1,0 +1,175 @@
+---
+title: '@contextcompany/otel'
+description: 'OpenTelemetry integration for automatic AI SDK instrumentation'
+---
+
+The `@contextcompany/otel` package provides automatic instrumentation for Vercel AI SDK via OpenTelemetry. It captures traces from AI SDK spans and exports them to The Context Company for observability.
+
+## Installation
+
+```bash
+npm install @contextcompany/otel
+```
+
+## Setup
+
+Register the TCC span processor in your OpenTelemetry configuration:
+
+<Tabs>
+  <Tab title="Next.js">
+    ```typescript
+    // instrumentation.ts (or instrumentation.node.ts)
+    import { registerOTelTCC } from '@contextcompany/otel';
+    
+    export async function register() {
+      registerOTelTCC();
+    }
+    ```
+  </Tab>
+  <Tab title="Node.js">
+    ```typescript
+    // index.ts
+    import { registerOTelTCC } from '@contextcompany/otel';
+    
+    registerOTelTCC();
+    
+    // Rest of your application code
+    ```
+  </Tab>
+</Tabs>
+
+## API Reference
+
+### registerOTelTCC
+
+Registers The Context Company's OpenTelemetry span processor to automatically capture AI SDK telemetry.
+
+```typescript
+function registerOTelTCC(options?: TCCSpanProcessorOptions): void
+```
+
+<ParamField path="options" type="TCCSpanProcessorOptions" optional>
+  Configuration options for the span processor.
+  
+  <Expandable title="properties">
+    <ParamField path="apiKey" type="string" optional>
+      TCC API key. If not provided, reads from `TCC_API_KEY` environment variable.
+    </ParamField>
+    
+    <ParamField path="otlpUrl" type="string" optional>
+      Custom OTLP endpoint URL. Defaults to TCC's production or development endpoint based on API key prefix.
+    </ParamField>
+    
+    <ParamField path="baseProcessor" type="SpanProcessor" optional>
+      Custom OpenTelemetry span processor. Defaults to `RunBatchSpanProcessor`.
+    </ParamField>
+    
+    <ParamField path="debug" type="boolean" optional>
+      Enable debug logging to console.
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+### TCCSpanProcessor
+
+The OpenTelemetry span processor class that filters and exports AI SDK spans.
+
+```typescript
+class TCCSpanProcessor implements SpanProcessor {
+  constructor(options?: TCCSpanProcessorOptions);
+  onStart(span: Span, parentContext: Context): void;
+  onEnd(span: ReadableSpan): void;
+  shutdown(): Promise<void>;
+  forceFlush(): Promise<void>;
+}
+```
+
+<ParamField path="options" type="TCCSpanProcessorOptions" optional>
+  Same configuration options as `registerOTelTCC`.
+</ParamField>
+
+<Info>
+  The processor automatically filters spans to only capture those starting with `ai.` from Vercel AI SDK.
+</Info>
+
+### submitFeedback
+
+Submit user feedback for a specific run.
+
+```typescript
+function submitFeedback(params: FeedbackParams): Promise<void>
+```
+
+<ParamField path="params" type="FeedbackParams" required>
+  <Expandable title="properties">
+    <ParamField path="runId" type="string" required>
+      The unique identifier of the run to attach feedback to.
+    </ParamField>
+    
+    <ParamField path="score" type="number" optional>
+      Numerical score (e.g., 1-5 rating).
+    </ParamField>
+    
+    <ParamField path="comment" type="string" optional>
+      Text feedback from the user.
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+## Environment Variables
+
+<ParamField path="TCC_API_KEY" type="string" required>
+  Your Context Company API key. Get one from the [dashboard](https://app.thecontext.company).
+</ParamField>
+
+<ParamField path="TCC_URL" type="string" optional>
+  Custom ingestion endpoint URL. Overrides the default endpoint.
+</ParamField>
+
+<ParamField path="TCC_DEBUG" type="boolean" optional>
+  Enable debug logging. Set to `true` or `1`.
+</ParamField>
+
+## Usage Example
+
+```typescript
+import { registerOTelTCC, submitFeedback } from '@contextcompany/otel';
+import { generateText } from 'ai';
+import { openai } from '@ai-sdk/openai';
+
+// Register once at app startup
+registerOTelTCC({ debug: true });
+
+// Use AI SDK normally - traces are captured automatically
+const result = await generateText({
+  model: openai('gpt-4'),
+  prompt: 'Explain quantum computing in simple terms',
+});
+
+console.log(result.text);
+
+// Optionally submit user feedback
+await submitFeedback({
+  runId: result.runId,
+  score: 5,
+  comment: 'Great explanation!',
+});
+```
+
+## How It Works
+
+1. The `TCCSpanProcessor` registers with OpenTelemetry's tracing system
+2. It filters spans to only process those from Vercel AI SDK (prefixed with `ai.`)
+3. Captured spans are batched and exported to The Context Company's ingestion endpoint
+4. Traces appear in your dashboard with full observability into model calls, tokens, costs, and latency
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="AI SDK Integration" icon="code" href="/frameworks/ai-sdk">
+    Learn more about AI SDK integration patterns
+  </Card>
+  <Card title="View Traces" icon="chart-line" href="https://app.thecontext.company">
+    View your traces in the dashboard
+  </Card>
+</CardGroup>

@@ -1,0 +1,295 @@
+---
+title: Configuration
+description: Configure Observatory SDK with environment variables and programmatic settings
+---
+
+## Overview
+
+Observatory can be configured using environment variables, programmatic configuration, or a combination of both. The SDK automatically handles API key authentication and endpoint routing.
+
+## Environment Variables
+
+The following environment variables are supported across all Observatory packages:
+
+<ResponseField name="TCC_API_KEY" type="string" required>
+  Your Observatory API key. Keys starting with `dev_` automatically route to the development environment.
+  
+  ```bash
+  TCC_API_KEY=tcc_abc123
+  ```
+</ResponseField>
+
+<ResponseField name="TCC_URL" type="string">
+  Custom ingestion endpoint URL. Overrides the default production/development URL selection.
+  
+  ```bash
+  TCC_URL=https://api.thecontext.company/v1/custom
+  ```
+  
+  **Default behavior:**
+  - Production: `https://api.thecontext.company/v1/custom`
+  - Development: `https://dev.thecontext.company/v1/custom` (when API key starts with `dev_`)
+</ResponseField>
+
+<ResponseField name="TCC_DEBUG" type="string">
+  Enable debug logging to console. Set to `1` or `true` to activate.
+  
+  ```bash
+  TCC_DEBUG=true
+  ```
+</ResponseField>
+
+<ResponseField name="TCC_FEEDBACK_URL" type="string">
+  Custom feedback endpoint URL for user feedback submission.
+  
+  ```bash
+  TCC_FEEDBACK_URL=https://api.thecontext.company/v1/feedback
+  ```
+  
+  **Default:** `https://api.thecontext.company/v1/feedback`
+</ResponseField>
+
+<ResponseField name="TCC_DISABLE_ANONYMOUS_TELEMETRY" type="string">
+  Disable anonymous usage telemetry collection. Set to `true` to opt out.
+  
+  ```bash
+  TCC_DISABLE_ANONYMOUS_TELEMETRY=true
+  ```
+  
+  <Note>
+    Observatory collects limited anonymous usage data to improve the SDK. No sensitive or personally identifiable information is ever collected. See the [telemetry events source code](https://github.com/The-Context-Company/observatory/blob/main/packages/ts/otel/src/nextjs/telemetry/events.ts) for details.
+  </Note>
+</ResponseField>
+
+## Programmatic Configuration
+
+You can configure Observatory programmatically using the `configure()` function. This is useful for dynamic configuration or when you prefer code-based settings.
+
+### Basic Configuration
+
+```typescript
+import { configure } from "@contextcompany/custom";
+
+configure({
+  apiKey: "tcc_abc123",
+  debug: true,
+});
+```
+
+### Configuration Options
+
+<ParamField path="apiKey" type="string">
+  API key for authentication. Overrides `TCC_API_KEY` environment variable.
+  
+  ```typescript
+  configure({ apiKey: "tcc_abc123" });
+  ```
+</ParamField>
+
+<ParamField path="debug" type="boolean">
+  Enable debug logging. Overrides `TCC_DEBUG` environment variable.
+  
+  ```typescript
+  configure({ debug: true });
+  ```
+</ParamField>
+
+<ParamField path="url" type="string">
+  Custom ingestion endpoint. Overrides `TCC_URL` environment variable.
+  
+  ```typescript
+  configure({ url: "http://localhost:8787/custom" });
+  ```
+</ParamField>
+
+<ParamField path="runTimeout" type="number">
+  Default auto-flush timeout in milliseconds for all runs. Runs that don't complete within this duration are automatically flushed with error status.
+  
+  ```typescript
+  configure({ runTimeout: 600000 }); // 10 minutes
+  ```
+  
+  **Default:** `1200000` (20 minutes)
+  
+  Set to `0` to disable auto-flush.
+</ParamField>
+
+### Merging Configuration
+
+<Note>
+  Multiple calls to `configure()` are **merged** together. You only need to pass the fields you want to change.
+</Note>
+
+```typescript
+import { configure } from "@contextcompany/custom";
+
+// Initial configuration
+configure({ apiKey: "tcc_abc123" });
+
+// Later, enable debug mode without changing the API key
+configure({ debug: true });
+
+// Result: { apiKey: "tcc_abc123", debug: true }
+```
+
+## Configuration Priority
+
+When both environment variables and programmatic configuration are present, the following priority order applies:
+
+<Steps>
+  <Step title="Programmatic configuration">
+    Settings passed to `configure()` have the highest priority.
+  </Step>
+  
+  <Step title="Environment variables">
+    Environment variables are used if no programmatic setting is provided.
+  </Step>
+  
+  <Step title="Default values">
+    Built-in defaults are used as a fallback.
+  </Step>
+</Steps>
+
+### Example
+
+```typescript
+// Environment: TCC_API_KEY=env_key
+
+configure({ apiKey: "code_key" });
+
+// Result: Uses "code_key" (programmatic config wins)
+```
+
+## Framework-Specific Configuration
+
+### Next.js with AI SDK
+
+For Next.js applications using the AI SDK integration:
+
+```typescript
+// instrumentation.ts
+import { registerOTel } from "@contextcompany/otel/nextjs";
+
+export function register() {
+  registerOTel();
+}
+```
+
+Configuration is done via environment variables in `.env.local`:
+
+```bash .env.local
+TCC_API_KEY=tcc_abc123
+TCC_DEBUG=true
+```
+
+### Custom SDK
+
+For custom agents using the manual instrumentation SDK:
+
+```typescript
+import { configure, run } from "@contextcompany/custom";
+import { config } from "dotenv";
+
+config(); // Load .env file
+
+configure({
+  debug: process.env.NODE_ENV === "development",
+  url: process.env.TCC_URL,
+});
+
+const r = run({ sessionId: "session_123" });
+// ... instrument your agent
+```
+
+## API Key Management
+
+### Development vs Production
+
+Observatory automatically routes to the appropriate environment based on your API key prefix:
+
+- Keys starting with `dev_` route to `https://dev.thecontext.company`
+- All other keys route to `https://api.thecontext.company`
+
+```typescript
+// Development key - routes to dev environment
+configure({ apiKey: "dev_abc123" });
+
+// Production key - routes to production environment
+configure({ apiKey: "tcc_abc123" });
+```
+
+### Security Best Practices
+
+<Warning>
+  Never commit API keys to version control. Always use environment variables or secure secret management.
+</Warning>
+
+```bash .env.local
+# Good: Environment variable
+TCC_API_KEY=tcc_abc123
+```
+
+```typescript
+// Bad: Hardcoded API key
+configure({ apiKey: "tcc_abc123" }); // Don't do this!
+```
+
+### Missing API Key Handling
+
+If no API key is configured, Observatory logs a warning and skips data transmission:
+
+```
+[TCC] No API key found. Set TCC_API_KEY or call configure({ apiKey }).
+```
+
+This allows your application to continue running without telemetry in environments where Observatory isn't configured.
+
+## Debug Mode
+
+Debug mode outputs detailed logs to help troubleshoot instrumentation:
+
+```bash
+TCC_DEBUG=true
+```
+
+Example debug output:
+
+```
+[TCC] Run created { "runId": "550e8400-e29b-41d4-a716-446655440000" }
+[TCC] Step created { "stepId": "...", "runId": "..." }
+[TCC] Sending payload to https://api.thecontext.company/v1/custom
+[TCC] Payload: { "type": "run", ... }
+[TCC] Payload sent successfully
+```
+
+<Tip>
+  Enable debug mode during development to verify that instrumentation is working correctly.
+</Tip>
+
+## Validation
+
+To verify your configuration is working:
+
+<Steps>
+  <Step title="Enable debug mode">
+    ```typescript
+    configure({ debug: true });
+    ```
+  </Step>
+  
+  <Step title="Create a test run">
+    ```typescript
+    const r = run();
+    r.prompt("test");
+    await r.end();
+    ```
+  </Step>
+  
+  <Step title="Check console output">
+    Look for `[TCC] Payload sent successfully` in your logs.
+  </Step>
+  
+  <Step title="Verify in dashboard">
+    Check that the run appears in your Observatory dashboard.
+  </Step>
+</Steps>

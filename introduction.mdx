@@ -1,0 +1,206 @@
+---
+title: Introduction to Observatory
+description: Learn what Observatory is, why it matters for AI agent development, and how it can help you build better AI applications
+---
+
+## What is Observatory?
+
+Observatory is an open-source AI agent observability SDK that helps you monitor, trace, and debug your AI applications in real-time. Built by [The Context Company](https://thecontext.company/), it provides deep visibility into how your AI agents behave, what they do, and where they might be going wrong.
+
+<Info>
+**Local-first by default** — Observatory can run completely offline with no account, API key, or external dependencies required.
+</Info>
+
+## Why Observatory?
+
+Building AI agents is fundamentally different from traditional software development. With AI agents:
+
+- **Non-deterministic behavior** makes it hard to predict what your agent will do
+- **Complex multi-step workflows** involving LLM calls, tool usage, and reasoning steps
+- **Token costs and latency** require careful monitoring and optimization
+- **User feedback** is critical for understanding agent performance in production
+
+Observatory was built to solve these challenges with a focus on **developer experience as the #1 priority**.
+
+## Key Features
+
+### Local-First Mode
+
+Run Observatory completely offline without any account or API key. Perfect for development, debugging, and privacy-sensitive applications.
+
+```typescript instrumentation.ts
+export async function register() {
+  if (process.env.NEXT_RUNTIME === "nodejs") {
+    const { registerOTelTCC } = await import("@contextcompany/otel/nextjs");
+    registerOTelTCC({ local: true }); // No account required
+  }
+}
+```
+
+<Note>
+Local mode currently supports **Vercel AI SDK on Next.js**. Support for other frameworks is coming soon.
+</Note>
+
+### Real-Time Visualization Widget
+
+See your AI agent traces in real-time with an in-browser overlay that shows:
+
+- LLM requests and responses
+- Token usage and estimated costs
+- Tool calls and execution times
+- Multi-step agent workflows
+- Performance metrics and latency
+
+<Frame>
+  <img src="https://raw.githubusercontent.com/The-Context-Company/observatory/main/.github/assets/local.gif" alt="Observatory widget showing real-time traces" />
+</Frame>
+
+### OpenTelemetry-Based Instrumentation
+
+Observatory uses industry-standard OpenTelemetry for tracing, making it:
+
+- **Compatible** with existing observability tools
+- **Extensible** for custom instrumentation needs
+- **Standards-based** rather than proprietary
+
+### Multi-Framework Support
+
+Observatory provides first-class integrations for popular AI frameworks:
+
+<CardGroup cols={2}>
+  <Card title="Vercel AI SDK" icon="bolt" href="/frameworks/ai-sdk">
+    Automatic instrumentation via OpenTelemetry for Next.js applications
+  </Card>
+  <Card title="Claude Agent SDK" icon="robot" href="/frameworks/claude">
+    Built-in observability for Anthropic's Claude agents
+  </Card>
+  <Card title="Mastra" icon="wand-magic-sparkles" href="/frameworks/mastra">
+    Native integration with the Mastra AI framework
+  </Card>
+  <Card title="Custom Agents" icon="code" href="/frameworks/custom">
+    Manual instrumentation SDK for any TypeScript or Python agent
+  </Card>
+</CardGroup>
+
+### Session and Run Tracking
+
+Track conversations and individual AI interactions with built-in session management:
+
+```typescript route.ts
+import { streamText } from "ai";
+import { randomUUID } from "crypto";
+
+const sessionId = body.sessionId; // Track entire conversation
+const runId = randomUUID(); // Track this specific AI call
+
+const result = streamText({
+  model: openai("gpt-4"),
+  messages: messages,
+  experimental_telemetry: {
+    isEnabled: true,
+    metadata: {
+      "tcc.runId": runId,
+      "tcc.sessionId": sessionId,
+    },
+  },
+});
+```
+
+### User Feedback Integration
+
+Capture and link user feedback (thumbs up/down, comments) directly to specific agent runs for continuous improvement.
+
+## How It Works
+
+Observatory follows a simple architecture:
+
+1. **Instrumentation** — Observatory wraps your AI framework calls using OpenTelemetry
+2. **Collection** — Traces are collected locally or sent to The Context Company backend
+3. **Visualization** — The widget displays traces in real-time in your browser
+4. **Analysis** — View detailed metrics, logs, and performance data
+
+<Steps>
+  <Step title="Install the package">
+    Add Observatory to your project with your package manager of choice.
+  </Step>
+  <Step title="Configure instrumentation">
+    Set up OpenTelemetry instrumentation for your AI framework.
+  </Step>
+  <Step title="Add the widget">
+    Include the visualization widget in your application.
+  </Step>
+  <Step title="Enable telemetry">
+    Add the telemetry flag to your AI SDK calls.
+  </Step>
+</Steps>
+
+## Observatory Packages
+
+Observatory is a monorepo containing multiple packages for different use cases:
+
+### TypeScript/JavaScript
+
+- **[@contextcompany/otel](https://www.npmjs.com/package/@contextcompany/otel)** — OpenTelemetry integration for instrumenting AI SDK calls in Node.js and Next.js
+- **[@contextcompany/widget](https://www.npmjs.com/package/@contextcompany/widget)** — Local-first UI overlay for visualizing traces in real-time
+- **[@contextcompany/claude](https://www.npmjs.com/package/@contextcompany/claude)** — Instrumentation for Claude Agent SDK
+- **[@contextcompany/mastra](https://www.npmjs.com/package/@contextcompany/mastra)** — Integration for the Mastra AI framework
+- **[@contextcompany/custom](https://www.npmjs.com/package/@contextcompany/custom)** — Manual instrumentation SDK for custom agents
+
+### Python
+
+- **[contextcompany](https://pypi.org/project/contextcompany/)** — Observatory SDK for Python agents
+
+## Use Cases
+
+### Development
+
+- Debug agent behavior in real-time
+- Understand multi-step reasoning workflows
+- Identify performance bottlenecks
+- Monitor token usage and costs
+
+### Testing
+
+- Validate agent outputs and tool calls
+- Ensure proper error handling
+- Test edge cases and failure modes
+
+### Production
+
+- Monitor live agent performance
+- Collect user feedback
+- Track costs and usage patterns
+- Identify and fix issues quickly
+
+## Privacy & Telemetry
+
+When running in local mode, Observatory collects limited anonymous usage data by default. **No sensitive or personally identifiable information is ever collected**.
+
+You can view exactly which events and values are tracked in the [source code](https://github.com/The-Context-Company/observatory/blob/main/packages/ts/otel/src/nextjs/telemetry/events.ts).
+
+To disable anonymous telemetry, set the `TCC_DISABLE_ANONYMOUS_TELEMETRY` environment variable:
+
+```bash .env
+TCC_DISABLE_ANONYMOUS_TELEMETRY=true
+```
+
+## Open Source
+
+Observatory is 100% open source and available on [GitHub](https://github.com/The-Context-Company/observatory). Contributions are welcome!
+
+<CardGroup cols={2}>
+  <Card title="View Source Code" icon="github" href="https://github.com/The-Context-Company/observatory">
+    Explore the code, report issues, or contribute to Observatory
+  </Card>
+  <Card title="Contributing Guide" icon="code-pull-request" href="https://github.com/The-Context-Company/observatory/blob/main/CONTRIBUTING.md">
+    Learn how to contribute to the project
+  </Card>
+</CardGroup>
+
+## Next Steps
+
+Ready to get started? Follow the quickstart guide to add Observatory to your AI application:
+
+<Card title="Quickstart Guide" icon="rocket" href="/quickstart">
+  Get Observatory running in your Next.js + AI SDK application in 5 minutes
+</Card>

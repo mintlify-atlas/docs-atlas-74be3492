@@ -1,0 +1,715 @@
+---
+title: 'TypeScript SDKs'
+description: 'Complete reference for Observatory TypeScript packages'
+icon: 'brackets-curly'
+---
+
+Observatory provides multiple TypeScript packages for different instrumentation approaches and frameworks.
+
+## Package Overview
+
+<CardGroup cols={2}>
+  <Card title="@contextcompany/otel" icon="chart-network" href="#otel">
+    OpenTelemetry integration for Vercel AI SDK
+  </Card>
+  <Card title="@contextcompany/custom" icon="code" href="#custom">
+    Manual instrumentation for custom agents
+  </Card>
+  <Card title="@contextcompany/claude" icon="message-bot" href="#claude">
+    Anthropic Claude Agent SDK integration
+  </Card>
+  <Card title="@contextcompany/mastra" icon="wand-magic-sparkles" href="#mastra">
+    Mastra framework integration
+  </Card>
+  <Card title="@contextcompany/widget" icon="window" href="#widget">
+    Local-first UI widget for Next.js
+  </Card>
+  <Card title="@contextcompany/api" icon="plug" href="#api">
+    Core API utilities (feedback, config)
+  </Card>
+</CardGroup>
+
+---
+
+## @contextcompany/otel
+
+<img src="https://img.shields.io/npm/v/@contextcompany/otel" alt="npm version" />
+
+OpenTelemetry integration for Vercel AI SDK with automatic span collection and Next.js support.
+
+### Installation
+
+```bash
+npm install @contextcompany/otel @opentelemetry/api
+```
+
+### Exports
+
+#### Main Entry Point
+
+<CodeGroup>
+```typescript TCCSpanProcessor
+import { TCCSpanProcessor } from '@contextcompany/otel';
+
+type TCCSpanProcessorOptions = {
+  apiKey?: string;        // TCC API key (defaults to TCC_API_KEY env var)
+  otlpUrl?: string;       // Custom endpoint URL
+  baseProcessor?: SpanProcessor;  // Custom base processor
+  debug?: boolean;        // Enable debug logging
+};
+
+const processor = new TCCSpanProcessor({
+  apiKey: 'your-api-key',
+  debug: true
+});
+```
+
+```typescript submitFeedback
+import { submitFeedback } from '@contextcompany/otel';
+
+await submitFeedback({
+  runId: 'run_abc123',
+  score: 'thumbs_up',
+  text: 'Great response!'
+});
+```
+</CodeGroup>
+
+#### Next.js Integration
+
+```typescript /instrumentation.ts
+import { registerOTelTCC } from '@contextcompany/otel/nextjs';
+
+export function register() {
+  registerOTelTCC({
+    apiKey: process.env.TCC_API_KEY,  // Optional if TCC_API_KEY is set
+    debug: true,
+    local: true  // Enable local widget mode
+  });
+}
+```
+
+<ParamField path="registerOTelTCC" type="function">
+  Registers OpenTelemetry with TCC span processor for Next.js applications.
+
+  <Expandable title="Options">
+    <ParamField path="apiKey" type="string">
+      TCC API key. Defaults to `TCC_API_KEY` environment variable.
+    </ParamField>
+    <ParamField path="url" type="string">
+      Custom OTLP endpoint URL. Auto-detects prod/dev based on API key.
+    </ParamField>
+    <ParamField path="baseProcessor" type="SpanProcessor">
+      Custom span processor for additional processing.
+    </ParamField>
+    <ParamField path="config" type="Partial<Configuration>">
+      Additional Vercel OTEL configuration options.
+    </ParamField>
+    <ParamField path="debug" type="boolean">
+      Enable debug logging to console.
+    </ParamField>
+    <ParamField path="local" type="boolean">
+      Enable local widget mode with WebSocket server.
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+### Usage with Vercel AI SDK
+
+<CodeGroup>
+```typescript Next.js App Router
+import { streamText } from 'ai';
+import { openai } from '@ai-sdk/openai';
+
+export async function POST(req: Request) {
+  const { messages } = await req.json();
+
+  const result = streamText({
+    model: openai('gpt-4o'),
+    messages,
+  });
+
+  return result.toDataStreamResponse();
+}
+```
+
+```typescript instrumentation.ts
+import { registerOTelTCC } from '@contextcompany/otel/nextjs';
+
+export function register() {
+  if (process.env.NEXT_RUNTIME === 'nodejs') {
+    registerOTelTCC({
+      debug: process.env.NODE_ENV === 'development',
+      local: true
+    });
+  }
+}
+```
+</CodeGroup>
+
+### Environment Variables
+
+<ParamField path="TCC_API_KEY" type="string" required>
+  Your Observatory API key. Keys starting with `dev_` route to development.
+</ParamField>
+
+<ParamField path="TCC_URL" type="string">
+  Override the default ingestion endpoint URL.
+</ParamField>
+
+---
+
+## @contextcompany/custom
+
+<img src="https://img.shields.io/npm/v/@contextcompany/custom" alt="npm version" />
+
+Manual instrumentation SDK for custom TypeScript agents. Two patterns supported:
+
+1. **Builder pattern** — instrument as you go
+2. **Factory pattern** — send pre-built data
+
+### Installation
+
+```bash
+npm install @contextcompany/custom
+```
+
+### Core Exports
+
+<CodeGroup>
+```typescript run()
+import { run } from '@contextcompany/custom';
+
+const r = run({
+  runId?: string,           // Custom run ID (auto-generated if omitted)
+  sessionId?: string,       // Group runs into sessions
+  conversational?: boolean, // Mark as multi-turn conversation
+  timeout?: number          // Auto-flush timeout in ms (default: 20min)
+});
+
+// Builder methods
+r.prompt(text: string | { user_prompt: string; system_prompt?: string });
+r.response(text: string);
+r.metadata(...entries: Record<string, string>[]);
+r.status(code: number, message?: string);
+r.endTime(date: Date);
+
+// Child objects
+const step = r.step(stepId?: string);
+const toolCall = r.toolCall(name?: string);
+
+// Finalize
+await r.end();        // Success
+await r.error(msg);   // Error
+```
+
+```typescript sendRun()
+import { sendRun } from '@contextcompany/custom';
+
+await sendRun({
+  runId?: string,
+  sessionId?: string,
+  conversational?: boolean,
+  prompt: { user_prompt: string; system_prompt?: string },
+  response?: string,
+  startTime: Date | string,
+  endTime: Date | string,
+  statusCode?: number,      // 0 = success, 2 = error
+  statusMessage?: string,
+  metadata?: Record<string, string>,
+  steps?: StepInput[],
+  toolCalls?: ToolCallInput[]
+});
+```
+</CodeGroup>
+
+### Step Builder
+
+```typescript
+const step = r.step({ stepId?: string, startTime?: Date });
+
+step.prompt(text: string);
+step.response(text: string);
+step.model(config: string | { requested?: string; used?: string });
+step.finishReason(reason: string);
+step.tokens({
+  uncached?: number,
+  cached?: number,
+  completion?: number
+});
+step.cost(amount: number);  // USD
+step.toolDefinitions(defs: string | unknown[]);
+step.status(code: number, message?: string);
+step.endTime(date: Date);
+
+step.end();        // Success
+step.error(msg);   // Error
+```
+
+### ToolCall Builder
+
+```typescript
+const tc = r.toolCall('tool_name' | { name?: string, toolCallId?: string });
+
+tc.name(toolName: string);
+tc.args(value: string | Record<string, unknown>);
+tc.result(value: string | Record<string, unknown>);
+tc.status(code: number, message?: string);
+tc.endTime(date: Date);
+
+tc.end();        // Success
+tc.error(msg);   // Error
+```
+
+### Complete Example
+
+<CodeGroup>
+```typescript Builder Pattern
+import { run } from '@contextcompany/custom';
+
+const r = run({ sessionId: 'session_123', conversational: true });
+r.prompt('What\'s the weather in SF?');
+r.metadata({ agent: 'weather-bot', version: '1.0' });
+
+const step = r.step();
+step.prompt(JSON.stringify(messages));
+step.response(assistantContent);
+step.model('gpt-4o');
+step.tokens({ uncached: 120, cached: 30, completion: 45 });
+step.cost(0.0042);
+step.end();
+
+const tc = r.toolCall('get_weather');
+tc.args({ city: 'San Francisco' });
+tc.result({ temp: 72, unit: 'F' });
+tc.end();
+
+r.response('72°F and sunny in San Francisco.');
+await r.end();
+```
+
+```typescript Factory Pattern
+import { sendRun } from '@contextcompany/custom';
+
+await sendRun({
+  prompt: { user_prompt: 'What\'s the weather in SF?' },
+  response: '72°F and sunny in San Francisco.',
+  startTime: new Date('2025-01-01T00:00:00Z'),
+  endTime: new Date('2025-01-01T00:00:05Z'),
+  metadata: { agent: 'weather-bot', version: '1.0' },
+  steps: [{
+    prompt: JSON.stringify(messages),
+    response: assistantContent,
+    model: 'gpt-4o',
+    startTime: new Date('2025-01-01T00:00:01Z'),
+    endTime: new Date('2025-01-01T00:00:03Z'),
+    tokens: { uncached: 120, cached: 30, completion: 45 },
+    cost: 0.0042
+  }],
+  toolCalls: [{
+    name: 'get_weather',
+    args: { city: 'San Francisco' },
+    result: { temp: 72, unit: 'F' },
+    startTime: new Date('2025-01-01T00:00:03Z'),
+    endTime: new Date('2025-01-01T00:00:04Z')
+  }]
+});
+```
+</CodeGroup>
+
+### Configuration
+
+```typescript
+import { configure } from '@contextcompany/custom';
+
+configure({
+  apiKey?: string,      // Override TCC_API_KEY env var
+  debug?: boolean,      // Enable debug logging
+  url?: string,         // Custom ingestion endpoint
+  runTimeout?: number   // Default auto-flush timeout (ms)
+});
+```
+
+### Type Exports
+
+```typescript
+import type {
+  RunOptions,
+  StepOptions,
+  ToolCallOptions,
+  TokenUsage,
+  ModelConfig,
+  RunInput,
+  StepInput,
+  ToolCallInput,
+  ClientConfig
+} from '@contextcompany/custom';
+```
+
+---
+
+## @contextcompany/claude
+
+<img src="https://img.shields.io/npm/v/@contextcompany/claude" alt="npm version" />
+
+Instrumentation for Anthropic Claude Agent SDK.
+
+### Installation
+
+```bash
+npm install @contextcompany/claude @anthropic-ai/claude-agent-sdk
+```
+
+### Usage
+
+```typescript
+import { Agent } from '@anthropic-ai/claude-agent-sdk';
+import { instrumentClaudeAgent, submitFeedback } from '@contextcompany/claude';
+
+const agent = new Agent({
+  model: 'claude-4-sonnet',
+  tools: [/* ... */]
+});
+
+const instrumented = instrumentClaudeAgent(agent);
+
+// Query with TCC metadata
+for await (const message of instrumented.query({
+  prompt: 'What is the weather in SF?',
+  tcc: {
+    runId: 'custom-run-id',
+    sessionId: 'session-123',
+    metadata: { user: 'alice' },
+    debug: true
+  }
+})) {
+  console.log(message);
+}
+
+// Submit feedback
+await submitFeedback({
+  runId: 'custom-run-id',
+  score: 'thumbs_up'
+});
+```
+
+### Type Signatures
+
+```typescript
+export function instrumentClaudeAgent<T extends object>(
+  sdk: T
+): WrappedSDK<T>;
+
+export type TCCConfig = {
+  runId?: string;
+  sessionId?: string;
+  metadata?: Record<string, unknown>;
+  debug?: boolean;
+};
+
+export type WrappedSDK<T> = T extends { query: infer Q }
+  ? Omit<T, 'query'> & {
+      query: (params: {
+        prompt: Parameters<Q>[0]['prompt'];
+        options?: Parameters<Q>[0]['options'];
+        tcc?: TCCConfig;
+      }) => ReturnType<Q>;
+    }
+  : T;
+```
+
+---
+
+## @contextcompany/mastra
+
+<img src="https://img.shields.io/npm/v/@contextcompany/mastra" alt="npm version" />
+
+Integration for the Mastra AI framework.
+
+### Installation
+
+```bash
+npm install @contextcompany/mastra @mastra/core
+```
+
+### Usage
+
+```typescript
+import { Mastra } from '@mastra/core';
+import { TCCMastraExporter } from '@contextcompany/mastra';
+
+const framework = new Mastra({
+  tracing: {
+    serviceName: 'my-mastra-agent',
+    exporters: [
+      new TCCMastraExporter({
+        apiKey: process.env.TCC_API_KEY,
+        debug: true
+      })
+    ]
+  }
+});
+```
+
+### TCCMastraExporter
+
+<ParamField path="TCCMastraExporter" type="class">
+  AI tracing exporter for Mastra framework that sends spans to Observatory.
+
+  <Expandable title="Constructor Options">
+    <ParamField path="apiKey" type="string">
+      TCC API key. Defaults to `TCC_API_KEY` environment variable.
+    </ParamField>
+    <ParamField path="endpoint" type="string">
+      Custom endpoint URL. Auto-detects prod/dev based on API key.
+    </ParamField>
+    <ParamField path="debug" type="boolean">
+      Enable debug logging to console.
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+### Type Exports
+
+```typescript
+import type { TCCMastraExporterConfig } from '@contextcompany/mastra';
+
+type TCCMastraExporterConfig = {
+  apiKey?: string;
+  endpoint?: string;
+  debug?: boolean;
+};
+```
+
+---
+
+## @contextcompany/widget
+
+<img src="https://img.shields.io/npm/v/@contextcompany/widget" alt="npm version" />
+
+Local-first UI widget for Next.js applications that displays real-time agent traces.
+
+### Installation
+
+```bash
+npm install @contextcompany/widget
+```
+
+### Usage
+
+<CodeGroup>
+```typescript Manual Init
+import { initWidget } from '@contextcompany/widget';
+
+if (typeof window !== 'undefined') {
+  initWidget({
+    enabled: true,
+    onMount: () => console.log('Widget mounted')
+  });
+}
+```
+
+```html Auto-Init via Script Tag
+<script src="https://unpkg.com/@contextcompany/widget@latest/dist/auto.global.js"></script>
+<script>
+  window.TCCWidget.init({ enabled: true });
+</script>
+```
+
+```typescript Next.js Layout
+'use client';
+
+import { useEffect } from 'react';
+import { initWidget, cleanup } from '@contextcompany/widget';
+
+export default function Layout({ children }) {
+  useEffect(() => {
+    initWidget({ enabled: process.env.NODE_ENV === 'development' });
+    return () => cleanup();
+  }, []);
+
+  return <>{children}</>;
+}
+```
+</CodeGroup>
+
+### API Reference
+
+```typescript
+export interface WidgetOptions {
+  enabled?: boolean;      // Enable/disable widget (default: true)
+  onMount?: () => void;   // Callback when widget mounts
+}
+
+export function initWidget(options?: WidgetOptions): () => void;
+export function cleanup(): void;
+```
+
+### Integration with OTEL
+
+The widget automatically connects to the local WebSocket server started by `@contextcompany/otel` when `local: true` is set:
+
+```typescript instrumentation.ts
+import { registerOTelTCC } from '@contextcompany/otel/nextjs';
+
+export function register() {
+  registerOTelTCC({
+    local: true  // Starts WebSocket server on port 3002
+  });
+}
+```
+
+---
+
+## @contextcompany/api
+
+<img src="https://img.shields.io/npm/v/@contextcompany/api" alt="npm version" />
+
+Core API utilities used by other Observatory packages.
+
+### Installation
+
+```bash
+npm install @contextcompany/api
+```
+
+### Exports
+
+<CodeGroup>
+```typescript submitFeedback
+import { submitFeedback } from '@contextcompany/api';
+
+await submitFeedback({
+  runId: string,
+  score?: 'thumbs_up' | 'thumbs_down',
+  text?: string
+});
+```
+
+```typescript Configuration Helpers
+import { getTCCApiKey, getTCCUrl, getTCCFeedbackUrl } from '@contextcompany/api';
+
+const apiKey = getTCCApiKey();
+// Returns process.env.TCC_API_KEY
+
+const url = getTCCUrl(
+  apiKey,
+  'https://api.thecontext.company/v1/traces',
+  'https://dev.thecontext.company/v1/traces'
+);
+// Auto-selects dev URL if apiKey starts with 'dev_'
+
+const feedbackUrl = getTCCFeedbackUrl();
+// Returns TCC_FEEDBACK_URL or default
+```
+</CodeGroup>
+
+### Function Signatures
+
+```typescript
+export function submitFeedback(params: {
+  runId: string;
+  score?: 'thumbs_up' | 'thumbs_down';
+  text?: string;
+}): Promise<Response | undefined>;
+
+export function getTCCApiKey(): string | undefined;
+
+export function getTCCUrl(
+  apiKey: string | undefined,
+  prodUrl: string,
+  devUrl: string
+): string;
+
+export function getTCCFeedbackUrl(): string;
+```
+
+---
+
+## Common Patterns
+
+### Environment Configuration
+
+All packages respect these environment variables:
+
+```bash .env
+TCC_API_KEY=your_api_key_here  # Required (keys starting with dev_ route to dev)
+TCC_URL=https://custom.endpoint.com  # Optional (override default endpoint)
+TCC_DEBUG=true  # Optional (enable debug logging)
+```
+
+### Feedback Collection
+
+Every package exports `submitFeedback` for collecting user feedback:
+
+```typescript
+import { submitFeedback } from '@contextcompany/otel';
+// or '@contextcompany/custom'
+// or '@contextcompany/claude'
+// or '@contextcompany/mastra'
+// or '@contextcompany/api'
+
+await submitFeedback({
+  runId: 'run_abc123',
+  score: 'thumbs_up',
+  text: 'Excellent response!'
+});
+```
+
+### Error Handling
+
+```typescript
+import { run } from '@contextcompany/custom';
+
+const r = run();
+
+try {
+  r.prompt('Process this data');
+  // ... agent logic
+  r.response(result);
+  await r.end();
+} catch (error) {
+  await r.error(`Failed: ${error.message}`);
+}
+```
+
+### Session Tracking
+
+Group related runs into sessions for multi-turn conversations:
+
+```typescript
+import { run } from '@contextcompany/custom';
+
+const sessionId = 'session_' + userId;
+
+// First turn
+const r1 = run({ sessionId, conversational: true });
+r1.prompt('Hello');
+r1.response('Hi! How can I help?');
+await r1.end();
+
+// Second turn (same session)
+const r2 = run({ sessionId, conversational: true });
+r2.prompt('What is the weather?');
+r2.response('It is sunny.');
+await r2.end();
+```
+
+---
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Quickstart" icon="rocket" href="/quickstart">
+    Get started with Observatory in 5 minutes
+  </Card>
+  <Card title="Python SDK" icon="python" href="/sdks/python">
+    Python SDK reference documentation
+  </Card>
+  <Card title="TypeScript API" icon="code" href="/api/typescript/otel">
+    Complete TypeScript API reference
+  </Card>
+  <Card title="Configuration" icon="book" href="/guides/configuration">
+    Configuration guide
+  </Card>
+</CardGroup>

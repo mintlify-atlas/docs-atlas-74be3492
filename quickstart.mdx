@@ -1,80 +1,351 @@
 ---
-title: "Quickstart"
-description: "Start building awesome documentation in minutes"
+title: Quickstart
+description: Get Observatory running in your Next.js application with AI SDK in under 5 minutes
 ---
 
-## Get started in three steps
+This guide will walk you through setting up Observatory in a Next.js application using the Vercel AI SDK. You'll have real-time AI agent observability running locally with no account or API key required.
 
-Get your documentation site running locally and make your first customization.
+<Info>
+This quickstart focuses on **local mode** with Next.js + AI SDK, which is currently the primary supported setup. For other frameworks, see [AI SDK](/frameworks/ai-sdk), [Claude](/frameworks/claude), [Mastra](/frameworks/mastra), or [Custom](/frameworks/custom).
+</Info>
 
-### Step 1: Set up your local environment
+## Prerequisites
 
-<AccordionGroup>
-  <Accordion icon="copy" title="Clone your docs locally">
-    During the onboarding process, you created a GitHub repository with your docs content if you didn't already have one. You can find a link to this repository in your [dashboard](https://dashboard.mintlify.com).
-    
-    To clone the repository locally so that you can make and preview changes to your docs, follow the [Cloning a repository](https://docs.github.com/en/repositories/creating-and-managing-repositories/cloning-a-repository) guide in the GitHub docs.
-  </Accordion>
-  <Accordion icon="rectangle-terminal" title="Start the preview server">
-    1. Install the Mintlify CLI: `npm i -g mint`
-    2. Navigate to your docs directory and run: `mint dev`
-    3. Open `http://localhost:3000` to see your docs live!
-    
-    <Tip>Your preview updates automatically as you edit files.</Tip>
-  </Accordion>
-</AccordionGroup>
+Before you begin, make sure you have:
 
-### Step 2: Deploy your changes
+- Node.js 18+ installed
+- An existing Next.js project (or create one with `npx create-next-app@latest`)
+- The Vercel AI SDK installed (`npm install ai`)
+- An LLM provider API key (OpenAI, Anthropic, etc.)
 
-<AccordionGroup>
-  <Accordion icon="github" title="Install our GitHub app">
-    Install the Mintlify GitHub app from your [dashboard](https://dashboard.mintlify.com/settings/organization/github-app).
-    
-    Our GitHub app automatically deploys your changes to your docs site, so you don't need to manage deployments yourself.
-</Accordion>
-<Accordion icon="palette" title="Update your site name and colors">
-    For a first change, let's update the name and colors of your docs site.
+## Step 1: Install Dependencies
 
-    1. Open `docs.json` in your editor.
-    2. Change the `"name"` field to your project name.
-    3. Update the `"colors"` to match your brand.
-    4. Save and see your changes instantly at `http://localhost:3000`.
+Install the required Observatory packages along with OpenTelemetry dependencies:
 
-    <Tip>Try changing the primary color to see an immediate difference!</Tip>
-  </Accordion>
-</AccordionGroup>
+<CodeGroup>
+```bash npm
+npm install @contextcompany/otel @vercel/otel @opentelemetry/api
+```
 
-### Step 3: Go live
+```bash pnpm
+pnpm add @contextcompany/otel @vercel/otel @opentelemetry/api
+```
 
-<Accordion icon="rocket" title="Publish your docs">
-  1. Commit and push your changes.
-  2. Your docs will update and be live in moments!
-</Accordion>
-
-## Next steps
-
-Now that you have your docs running, explore these key features:
-
-<CardGroup cols={2}>
-
-<Card title="Write Content" icon="pen-to-square" href="/essentials/markdown">
-  Learn MDX syntax and start writing your documentation.
-</Card>
-
-<Card title="Customize style" icon="palette" href="/essentials/settings">
-  Make your docs match your brand perfectly.
-</Card>
-
-<Card title="Add code examples" icon="square-code" href="/essentials/code">
-  Include syntax-highlighted code blocks.
-</Card>
-
-<Card title="API documentation" icon="code" href="/api-reference/introduction">
-  Auto-generate API docs from OpenAPI specs.
-</Card>
-
-</CardGroup>
+```bash yarn
+yarn add @contextcompany/otel @vercel/otel @opentelemetry/api
+```
+</CodeGroup>
 
 <Note>
-  **Need help?** See our [full documentation](https://mintlify.com/docs) or join our [community](https://mintlify.com/community).
+The `@vercel/otel` package provides Next.js-specific OpenTelemetry utilities that Observatory uses for instrumentation.
 </Note>
+
+## Step 2: Add Instrumentation to Next.js
+
+Create an `instrumentation.ts` file in the **root directory** of your project (or inside the `src` folder if you're using one). This file is used by Next.js to set up observability before your application starts.
+
+```typescript instrumentation.ts
+export async function register() {
+  if (process.env.NEXT_RUNTIME === "nodejs") {
+    const { registerOTelTCC } = await import("@contextcompany/otel/nextjs");
+    registerOTelTCC({ local: true });
+  }
+}
+```
+
+<Info>
+Setting `local: true` enables **local-first mode** with no account or API key required. Observatory will run completely offline and display traces in your browser via the widget.
+</Info>
+
+<Accordion title="More instrumentation options">
+  You can customize the instrumentation with additional options:
+
+  ```typescript
+  registerOTelTCC({
+    local: true,           // Enable local mode
+    debug: true,           // Enable debug logging
+  });
+  ```
+
+  For production use with The Context Company backend:
+
+  ```typescript
+  registerOTelTCC();
+  ```
+
+  Then set your API key as an environment variable:
+
+  ```bash .env
+  TCC_API_KEY=your_api_key_here
+  ```
+</Accordion>
+
+<Warning>
+Make sure the `instrumentation.ts` file is in the correct location:
+- **If using src/ directory**: `src/instrumentation.ts`
+- **If not using src/**: `instrumentation.ts` at project root
+
+See the [Next.js Instrumentation guide](https://nextjs.org/docs/app/guides/instrumentation) for more details.
+</Warning>
+
+## Step 3: Add the Visualization Widget
+
+Add the Observatory widget to your root layout. This provides the real-time visualization overlay in your browser.
+
+```tsx app/layout.tsx
+import Script from "next/script";
+
+export default function RootLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  return (
+    <html lang="en">
+      <head>
+        {/* Add The Context Company widget */}
+        <Script
+          crossOrigin="anonymous"
+          src="//unpkg.com/@contextcompany/widget/dist/auto.global.js"
+        />
+        {/* Your other scripts */}
+      </head>
+      <body>{children}</body>
+    </html>
+  );
+}
+```
+
+<Note>
+The widget is loaded from unpkg.com for convenience. For production use or air-gapped environments, you can self-host the widget bundle.
+</Note>
+
+## Step 4: Enable Telemetry in AI SDK Calls
+
+As of AI SDK v5, telemetry is experimental and requires the `experimental_telemetry` flag. Add this flag to all AI SDK calls you want to instrument.
+
+### Basic Example
+
+```typescript app/api/chat/route.ts
+import { openai } from "@ai-sdk/openai";
+import { streamText } from "ai";
+
+export async function POST(req: Request) {
+  const { messages } = await req.json();
+
+  const result = streamText({
+    model: openai("gpt-4"),
+    messages: messages,
+    experimental_telemetry: { isEnabled: true }, // Required for Observatory
+  });
+
+  return result.toDataStreamResponse();
+}
+```
+
+### With Session and Run Tracking
+
+For better observability, track sessions (entire conversations) and runs (individual AI calls):
+
+```typescript app/api/chat/route.ts
+import { openai } from "@ai-sdk/openai";
+import { streamText } from "ai";
+import { randomUUID } from "crypto";
+
+export async function POST(req: Request) {
+  const body = await req.json();
+  const { messages } = body;
+
+  // Track conversation session across requests
+  const sessionId = body.sessionId || randomUUID();
+  // Track this specific AI call
+  const runId = randomUUID();
+
+  const result = streamText({
+    model: openai("gpt-4"),
+    messages: messages,
+    experimental_telemetry: {
+      isEnabled: true,
+      metadata: {
+        "tcc.runId": runId,        // Links to specific run
+        "tcc.sessionId": sessionId, // Groups related interactions
+      },
+    },
+  });
+
+  return result.toDataStreamResponse();
+}
+```
+
+### With Tool Calling
+
+Observatory automatically traces tool calls when you use AI SDK tools:
+
+```typescript app/api/chat/route.ts
+import { openai } from "@ai-sdk/openai";
+import { streamText, tool } from "ai";
+import { z } from "zod";
+
+const weatherTool = tool({
+  description: "Get current weather for a location",
+  parameters: z.object({
+    location: z.string().describe("City name"),
+  }),
+  execute: async ({ location }) => {
+    // Your weather API call
+    return { temp: 72, condition: "Sunny" };
+  },
+});
+
+export async function POST(req: Request) {
+  const { messages } = await req.json();
+
+  const result = streamText({
+    model: openai("gpt-4"),
+    messages: messages,
+    tools: {
+      getWeather: weatherTool,
+    },
+    experimental_telemetry: { isEnabled: true },
+  });
+
+  return result.toDataStreamResponse();
+}
+```
+
+<Info>
+Observatory will automatically capture:
+- Tool definitions
+- Tool arguments
+- Tool results
+- Execution time
+- Any errors
+</Info>
+
+## Step 5: Test Your Setup
+
+Start your Next.js development server:
+
+```bash
+npm run dev
+```
+
+Then:
+
+1. Open your application in a browser
+2. Trigger an AI interaction (chat message, etc.)
+3. Look for the Observatory widget in the bottom-right corner
+4. Click the widget to see your AI traces in real-time
+
+<Frame>
+  <img src="https://raw.githubusercontent.com/The-Context-Company/observatory/main/.github/assets/local.gif" alt="Observatory widget showing traces" />
+</Frame>
+
+## What You'll See
+
+The Observatory widget displays:
+
+- **Request details** — Model name, prompt, system message
+- **Response data** — LLM output, finish reason
+- **Token usage** — Input tokens (cached/uncached), output tokens
+- **Timing** — Total duration, time to first token
+- **Tool calls** — Arguments, results, execution time
+- **Metadata** — Session ID, run ID, custom metadata
+
+## Troubleshooting
+
+<AccordionGroup>
+  <Accordion title="No traces appearing in the widget">
+    **Check these common issues:**
+    
+    1. Verify `instrumentation.ts` is in the correct location (root or `src/`)
+    2. Ensure `experimental_telemetry.isEnabled` is set to `true`
+    3. Restart your Next.js dev server after adding instrumentation
+    4. Check browser console for any errors
+    5. Verify the widget script is loading (check Network tab)
+    
+    **Enable debug logging:**
+    
+    ```typescript instrumentation.ts
+    registerOTelTCC({ local: true, debug: true });
+    ```
+  </Accordion>
+
+  <Accordion title="Widget not appearing">
+    **Possible causes:**
+    
+    1. Script tag is missing from layout
+    2. CSP (Content Security Policy) is blocking the script
+    3. Ad blocker is interfering
+    
+    **Check if script loaded:**
+    
+    Open browser DevTools → Network tab → Filter by "widget" → Look for the auto.global.js file
+  </Accordion>
+
+  <Accordion title="Instrumentation not working in production">
+    **Important notes:**
+    
+    1. Make sure `instrumentation.ts` is included in your build
+    2. For Vercel deployments, instrumentation is automatically supported
+    3. For other hosting providers, ensure Node.js runtime is used
+    4. Check that `NEXT_RUNTIME` check isn't being stripped by your bundler
+  </Accordion>
+
+  <Accordion title="Only seeing some AI calls, not all">
+    **Common reasons:**
+    
+    1. Missing `experimental_telemetry.isEnabled: true` on some calls
+    2. Some calls are happening before instrumentation is registered
+    3. Calls are being made from edge runtime (not currently supported)
+    
+    **Solution:** Add the telemetry flag to all AI SDK calls:
+    
+    ```typescript
+    // ❌ This won't be traced
+    streamText({ model, messages })
+    
+    // ✅ This will be traced
+    streamText({ 
+      model, 
+      messages,
+      experimental_telemetry: { isEnabled: true }
+    })
+    ```
+  </Accordion>
+</AccordionGroup>
+
+## Next Steps
+
+Now that you have Observatory running, explore these topics:
+
+<CardGroup cols={2}>
+  <Card title="Session & Run Tracking" icon="timeline" href="/guides/sessions-and-runs">
+    Learn how to track conversations and individual AI calls
+  </Card>
+  <Card title="User Feedback" icon="message" href="/features/feedback">
+    Collect and link user feedback to specific agent runs
+  </Card>
+  <Card title="Custom Metadata" icon="tag" href="/guides/metadata">
+    Add custom metadata to filter and group traces
+  </Card>
+  <Card title="Configuration" icon="server" href="/guides/configuration">
+    Configure Observatory for different environments
+  </Card>
+</CardGroup>
+
+## Example Application
+
+For a complete working example, check out the Next.js AI SDK example in the Observatory repository:
+
+<Card title="Next.js + AI SDK Example" icon="github" href="https://github.com/The-Context-Company/observatory/tree/main/examples/nextjs-aisdk">
+  View a complete example with weather agent, tool calling, and feedback integration
+</Card>
+
+## Need Help?
+
+If you run into issues:
+
+- Check the [troubleshooting guide](/guides/troubleshooting)
+- Open an issue on [GitHub](https://github.com/The-Context-Company/observatory/issues)
+- Join our community (coming soon)

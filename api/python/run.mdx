@@ -1,0 +1,328 @@
+---
+title: run()
+description: Create and track AI agent runs
+---
+
+## Overview
+
+The `run()` function creates a new run to track the execution of your AI agent. A run represents a single interaction or task execution, containing the prompt, response, metadata, and child steps or tool calls.
+
+## Function Signature
+
+```python
+from contextcompany import run
+
+run(
+    run_id: Optional[str] = None,
+    session_id: Optional[str] = None,
+    conversational: Optional[bool] = None,
+    api_key: Optional[str] = None,
+    tcc_url: Optional[str] = None,
+) -> Run
+```
+
+## Parameters
+
+<ParamField path="run_id" type="str" optional>
+  Unique identifier for this run. If not provided, a UUID will be automatically generated.
+</ParamField>
+
+<ParamField path="session_id" type="str" optional>
+  Session identifier to group multiple runs together (e.g., a conversation thread).
+</ParamField>
+
+<ParamField path="conversational" type="bool" optional>
+  Whether this run is part of a conversational flow. Set to `True` for chat-based interactions.
+</ParamField>
+
+<ParamField path="api_key" type="str" optional>
+  Observatory API key. If not provided, uses the `TCC_API_KEY` environment variable.
+</ParamField>
+
+<ParamField path="tcc_url" type="str" optional>
+  Custom Observatory endpoint URL. If not provided, uses the `TCC_URL` environment variable or defaults to production.
+</ParamField>
+
+## Returns
+
+Returns a `Run` object with the following methods:
+
+### prompt()
+
+Set the prompt for the run:
+
+```python
+r.prompt(
+    user_prompt: str,
+    system_prompt: Optional[str] = None
+) -> Run
+```
+
+<ParamField path="user_prompt" type="str" required>
+  The user's input or query
+</ParamField>
+
+<ParamField path="system_prompt" type="str" optional>
+  System instructions or context
+</ParamField>
+
+### response()
+
+Set the final response:
+
+```python
+r.response(text: str) -> Run
+```
+
+<ParamField path="text" type="str" required>
+  The agent's final response text
+</ParamField>
+
+### status()
+
+Set the status code and optional message:
+
+```python
+r.status(
+    code: int,
+    message: Optional[str] = None
+) -> Run
+```
+
+<ParamField path="code" type="int" required>
+  Status code: `0` = success, `1` = partial success, `2` = error
+</ParamField>
+
+<ParamField path="message" type="str" optional>
+  Human-readable status message
+</ParamField>
+
+### metadata()
+
+Attach custom metadata:
+
+```python
+r.metadata(
+    data: Optional[Dict[str, str]] = None,
+    **kwargs: str
+) -> Run
+```
+
+<ParamField path="data" type="Dict[str, str]" optional>
+  Dictionary of metadata key-value pairs
+</ParamField>
+
+<ParamField path="**kwargs" type="str" optional>
+  Additional metadata as keyword arguments
+</ParamField>
+
+### step()
+
+Create a child step:
+
+```python
+r.step(step_id: Optional[str] = None) -> Step
+```
+
+See [step()](/api/python/step) for full documentation.
+
+### tool_call()
+
+Create a child tool call:
+
+```python
+r.tool_call(
+    tool_name: Optional[str] = None,
+    tool_call_id: Optional[str] = None
+) -> ToolCall
+```
+
+See [tool_call()](/api/python/tool-call) for full documentation.
+
+### feedback()
+
+Submit user feedback for this run:
+
+```python
+r.feedback(
+    score: Optional[Literal["thumbs_up", "thumbs_down"]] = None,
+    text: Optional[str] = None
+) -> bool
+```
+
+<ParamField path="score" type="Literal['thumbs_up', 'thumbs_down']" optional>
+  Thumbs up or thumbs down rating
+</ParamField>
+
+<ParamField path="text" type="str" optional>
+  Textual feedback (max 2000 characters)
+</ParamField>
+
+### end()
+
+Finalize and send the run data:
+
+```python
+r.end() -> None
+```
+
+<Warning>
+  You must call `r.prompt()` before calling `r.end()`, or a `ValueError` will be raised.
+</Warning>
+
+### error()
+
+Mark the run as failed and send immediately:
+
+```python
+r.error(status_message: str = "") -> None
+```
+
+<ParamField path="status_message" type="str" optional>
+  Error message describing what went wrong
+</ParamField>
+
+## Properties
+
+### run_id
+
+Get the run identifier:
+
+```python
+run_id: str = r.run_id
+```
+
+## Usage Examples
+
+### Basic Usage
+
+```python
+from contextcompany import run
+
+r = run()
+r.prompt(
+    user_prompt="Summarize this article",
+    system_prompt="You are a helpful assistant."
+)
+r.response("Here is a summary of the article...")
+r.end()
+```
+
+### Conversational Agent
+
+```python
+from contextcompany import run
+import uuid
+
+session_id = str(uuid.uuid4())
+
+# First message
+r1 = run(session_id=session_id, conversational=True)
+r1.prompt(user_prompt="Hello!")
+r1.response("Hi! How can I help you?")
+r1.end()
+
+# Follow-up message
+r2 = run(session_id=session_id, conversational=True)
+r2.prompt(user_prompt="What's the weather?")
+r2.response("Let me check the weather for you.")
+r2.end()
+```
+
+### With Metadata
+
+```python
+from contextcompany import run
+
+r = run()
+r.prompt(user_prompt="Analyze sales data")
+r.metadata(
+    user_id="user_123",
+    department="sales",
+    region="us-west"
+)
+r.response("Sales analysis complete.")
+r.end()
+```
+
+### With Steps and Tool Calls
+
+```python
+from contextcompany import run
+
+r = run()
+
+# Track an LLM call
+s = r.step()
+s.prompt("What's the weather in SF?")
+s.response("I'll check the weather for you.")
+s.model(requested="gpt-4", used="gpt-4")
+s.tokens(prompt_uncached=20, completion=15)
+s.end()
+
+# Track a tool call
+tc = r.tool_call(tool_name="get_weather")
+tc.args({"location": "San Francisco"})
+tc.result({"temperature": 65, "condition": "sunny"})
+tc.end()
+
+# Finalize the run
+r.prompt(user_prompt="What's the weather in SF?")
+r.response("It's 65°F and sunny in San Francisco.")
+r.end()
+```
+
+### Error Handling
+
+```python
+from contextcompany import run
+
+r = run()
+r.prompt(user_prompt="Process this request")
+
+try:
+    # Your agent logic here
+    result = process_request()
+    r.response(result)
+    r.end()
+except Exception as e:
+    r.error(f"Failed to process request: {str(e)}")
+```
+
+### Custom Status Codes
+
+```python
+from contextcompany import run
+
+r = run()
+r.prompt(user_prompt="Generate report")
+
+try:
+    report = generate_report()
+    if report.is_complete:
+        r.status(0, "Success")  # Complete success
+    else:
+        r.status(1, "Partial success")  # Partial success
+    r.response(report.content)
+    r.end()
+except Exception as e:
+    r.error(f"Report generation failed: {str(e)}")
+```
+
+## Best Practices
+
+1. **Always call end()**: Ensure `r.end()` or `r.error()` is called to send the run data to Observatory.
+
+2. **Set prompt before ending**: The prompt is required before calling `r.end()`.
+
+3. **Use session_id for conversations**: Group related runs together using the same `session_id`.
+
+4. **Add meaningful metadata**: Attach user IDs, request IDs, or other context to help with debugging and analysis.
+
+5. **Handle errors gracefully**: Use `r.error()` to capture and report failures.
+
+## See Also
+
+- [step()](/api/python/step) - Track LLM calls within a run
+- [tool_call()](/api/python/tool-call) - Track tool invocations
+- [submit_feedback()](/api/python/overview#feedback) - Submit user feedback

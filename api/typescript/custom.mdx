@@ -1,0 +1,783 @@
+---
+title: '@contextcompany/custom'
+description: 'Manual instrumentation SDK for custom AI agent observability'
+---
+
+The `@contextcompany/custom` package provides full control over instrumentation for AI agents that don't use standard frameworks. It supports two patterns: **builder pattern** (instrument as you go) and **factory pattern** (send pre-built data).
+
+## Installation
+
+```bash
+npm install @contextcompany/custom
+```
+
+## Quick Start
+
+<Tabs>
+  <Tab title="Builder Pattern">
+    ```typescript
+    import { run } from '@contextcompany/custom';
+    
+    const r = run({ sessionId: 'session_123' });
+    r.prompt('What is the weather in SF?');
+    
+    // Create a step for LLM call
+    const s = r.step();
+    s.prompt(JSON.stringify(messages));
+    s.response(assistantContent);
+    s.model('gpt-4o');
+    s.tokens({ uncached: 120, cached: 30, completion: 45 });
+    s.end();
+    
+    r.response('72°F and sunny.');
+    await r.end();
+    ```
+  </Tab>
+  <Tab title="Factory Pattern">
+    ```typescript
+    import { sendRun } from '@contextcompany/custom';
+    
+    await sendRun({
+      prompt: { user_prompt: 'What is the weather in SF?' },
+      response: '72°F and sunny.',
+      startTime: new Date('2025-01-01T00:00:00Z'),
+      endTime: new Date('2025-01-01T00:00:01Z'),
+      steps: [{
+        prompt: JSON.stringify(messages),
+        response: assistantContent,
+        model: 'gpt-4o',
+        tokens: { uncached: 120, cached: 30, completion: 45 },
+        startTime: new Date('2025-01-01T00:00:00Z'),
+        endTime: new Date('2025-01-01T00:00:01Z'),
+      }],
+    });
+    ```
+  </Tab>
+</Tabs>
+
+## Configuration
+
+### configure
+
+Set global SDK options that apply to all runs.
+
+```typescript
+function configure(options: ClientConfig): void
+```
+
+<ParamField path="options" type="ClientConfig" required>
+  <Expandable title="properties">
+    <ParamField path="apiKey" type="string" optional>
+      API key for authentication. Overrides `TCC_API_KEY` environment variable. Keys starting with `dev_` automatically route to development endpoint.
+    </ParamField>
+    
+    <ParamField path="debug" type="boolean" optional>
+      Enable debug logging to console. Overrides `TCC_DEBUG` environment variable.
+    </ParamField>
+    
+    <ParamField path="url" type="string" optional>
+      Custom ingestion endpoint URL. Overrides `TCC_URL` environment variable.
+    </ParamField>
+    
+    <ParamField path="runTimeout" type="number" optional>
+      Default auto-flush timeout (in milliseconds) for all new runs. Default: `1,200,000` (20 minutes). Can be overridden per-run.
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+**Example:**
+
+```typescript
+import { configure } from '@contextcompany/custom';
+
+configure({
+  apiKey: 'tcc_abc123',
+  debug: true,
+  runTimeout: 600000, // 10 minutes
+});
+```
+
+## Builder Pattern API
+
+### run
+
+Create a new Run builder. This is the main entry point for incremental instrumentation.
+
+```typescript
+function run(options?: RunOptions): Run
+```
+
+<ParamField path="options" type="RunOptions" optional>
+  <Expandable title="properties">
+    <ParamField path="runId" type="string" optional>
+      Custom run identifier. Defaults to a random UUID.
+    </ParamField>
+    
+    <ParamField path="sessionId" type="string" optional>
+      Group multiple runs into a logical session (e.g., a single user conversation). Runs sharing a `sessionId` appear together in the dashboard timeline.
+    </ParamField>
+    
+    <ParamField path="conversational" type="boolean" optional>
+      Mark this run as part of a multi-turn conversation. When `true`, the dashboard links sequential runs in the same session.
+    </ParamField>
+    
+    <ParamField path="startTime" type="Date" optional>
+      Override the run start time. Defaults to `new Date()`.
+    </ParamField>
+    
+    <ParamField path="timeout" type="number" optional>
+      Auto-flush timeout in milliseconds. If the run is not ended within this duration, it will be automatically flushed with an error status. Set to `0` to disable. Default: `1,200,000` (20 minutes).
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+<ResponseField name="Run" type="Run">
+  A Run builder instance with the following methods.
+</ResponseField>
+
+### Run Methods
+
+#### prompt
+
+Set the user prompt/input that initiated the run.
+
+```typescript
+run.prompt(input: string | { user_prompt: string; system_prompt?: string }): Run
+```
+
+<ParamField path="input" type="string | object" required>
+  User prompt as a string, or an object with `user_prompt` and optional `system_prompt`.
+</ParamField>
+
+**Example:**
+
+```typescript
+r.prompt('What is the weather?');
+// or
+r.prompt({ 
+  user_prompt: 'Summarize this', 
+  system_prompt: 'You are a helpful assistant.' 
+});
+```
+
+#### response
+
+Set the agent's final response to the user.
+
+```typescript
+run.response(text: string): Run
+```
+
+<ParamField path="text" type="string" required>
+  The final response text.
+</ParamField>
+
+#### metadata
+
+Attach arbitrary key-value metadata to the run. Multiple calls are merged together.
+
+```typescript
+run.metadata(...entries: Record<string, string>[]): Run
+```
+
+<ParamField path="entries" type="Record<string, string>[]" required>
+  One or more metadata objects to merge. Values must be strings.
+</ParamField>
+
+**Example:**
+
+```typescript
+r.metadata({ agent: 'weather-bot', version: '1.2.0' });
+```
+
+#### status
+
+Set the outcome status code and optional message.
+
+```typescript
+run.status(code: number, message?: string): Run
+```
+
+<ParamField path="code" type="number" required>
+  Status code: `0` for success, `2` for error.
+</ParamField>
+
+<ParamField path="message" type="string" optional>
+  Human-readable status message (e.g., error description).
+</ParamField>
+
+#### endTime
+
+Override the run's end time (defaults to automatic capture when `.end()` is called).
+
+```typescript
+run.endTime(date: Date): Run
+```
+
+#### step
+
+Create a new Step attached to this run.
+
+```typescript
+run.step(stepIdOrOptions?: string | StepOptions): Step
+```
+
+<ParamField path="stepIdOrOptions" type="string | StepOptions" optional>
+  A custom step ID string, or a StepOptions object. Omit to auto-generate an ID.
+</ParamField>
+
+<ResponseField name="Step" type="Step">
+  A Step builder instance. See [Step Methods](#step-methods).
+</ResponseField>
+
+#### toolCall
+
+Create a new ToolCall attached to this run.
+
+```typescript
+run.toolCall(nameOrOptions?: string | ToolCallOptions): ToolCall
+```
+
+<ParamField path="nameOrOptions" type="string | ToolCallOptions" optional>
+  A tool name string, or a ToolCallOptions object.
+</ParamField>
+
+<ResponseField name="ToolCall" type="ToolCall">
+  A ToolCall builder instance. See [ToolCall Methods](#toolcall-methods).
+</ResponseField>
+
+#### end
+
+Finalize the run and send the payload (including all attached steps and tool calls) in a single batch request.
+
+```typescript
+await run.end(): Promise<void>
+```
+
+<Warning>
+  Throws if:
+  - The run has already been ended
+  - `.prompt()` was not called
+  - Any attached steps or tool calls have not been ended
+</Warning>
+
+#### error
+
+End the run with error status (`2`) and send the payload. Any un-ended child steps and tool calls are automatically marked as errored.
+
+```typescript
+await run.error(message?: string): Promise<void>
+```
+
+<ParamField path="message" type="string" optional>
+  Optional error message.
+</ParamField>
+
+### Step Methods
+
+A Step represents a single LLM invocation within a Run.
+
+#### prompt
+
+Set the prompt sent to the LLM.
+
+```typescript
+step.prompt(text: string): Step
+```
+
+<ParamField path="text" type="string" required>
+  The prompt text (typically serialized messages).
+</ParamField>
+
+#### response
+
+Set the LLM's response text.
+
+```typescript
+step.response(text: string): Step
+```
+
+<ParamField path="text" type="string" required>
+  The response text from the LLM.
+</ParamField>
+
+#### model
+
+Set the model used for this step.
+
+```typescript
+step.model(config: string | { requested?: string; used?: string }): Step
+```
+
+<ParamField path="config" type="ModelConfig" required>
+  Pass a string when requested and used model are the same, or an object to distinguish them.
+</ParamField>
+
+**Example:**
+
+```typescript
+s.model('gpt-4o');
+// or
+s.model({ requested: 'gpt-4o', used: 'gpt-4o-2024-08-06' });
+```
+
+#### tokens
+
+Record token usage for this step. Multiple calls are merged.
+
+```typescript
+step.tokens(usage: TokenUsage): Step
+```
+
+<ParamField path="usage" type="TokenUsage" required>
+  <Expandable title="properties">
+    <ParamField path="uncached" type="number" optional>
+      Number of prompt tokens that were not served from cache.
+    </ParamField>
+    
+    <ParamField path="cached" type="number" optional>
+      Number of prompt tokens served from cache (e.g., prompt caching).
+    </ParamField>
+    
+    <ParamField path="completion" type="number" optional>
+      Number of tokens generated by the model in the completion.
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+**Example:**
+
+```typescript
+s.tokens({ uncached: 120, cached: 30, completion: 45 });
+```
+
+#### cost
+
+Set the actual cost of this step in USD.
+
+```typescript
+step.cost(amount: number): Step
+```
+
+<ParamField path="amount" type="number" required>
+  Cost in USD.
+</ParamField>
+
+#### finishReason
+
+Set the model's finish/stop reason.
+
+```typescript
+step.finishReason(reason: string): Step
+```
+
+<ParamField path="reason" type="string" required>
+  Finish reason (e.g., `"stop"`, `"length"`, `"tool_calls"`).
+</ParamField>
+
+#### toolDefinitions
+
+Set the tool definitions/function schemas available to the model during this step.
+
+```typescript
+step.toolDefinitions(defs: string | unknown[]): Step
+```
+
+<ParamField path="defs" type="string | unknown[]" required>
+  A JSON string or an array of tool definition objects (auto-serialized).
+</ParamField>
+
+#### status
+
+Set the outcome status code and optional message.
+
+```typescript
+step.status(code: number, message?: string): Step
+```
+
+<ParamField path="code" type="number" required>
+  Status code: `0` for success, `2` for error.
+</ParamField>
+
+#### endTime
+
+Override the step's end time.
+
+```typescript
+step.endTime(date: Date): Step
+```
+
+#### end
+
+Finalize this step. Both `.prompt()` and `.response()` must have been called.
+
+```typescript
+step.end(): void
+```
+
+<Warning>
+  Throws if the step has already been ended, or if `.prompt()` or `.response()` was not called.
+</Warning>
+
+#### error
+
+Mark this step as errored (status code `2`).
+
+```typescript
+step.error(message?: string): void
+```
+
+### ToolCall Methods
+
+A ToolCall represents a single tool/function invocation within a Run.
+
+#### name
+
+Set the tool name.
+
+```typescript
+toolCall.name(toolName: string): ToolCall
+```
+
+<ParamField path="toolName" type="string" required>
+  The tool name (e.g., `"search"`, `"get_weather"`).
+</ParamField>
+
+#### args
+
+Set the arguments passed to the tool.
+
+```typescript
+toolCall.args(value: string | Record<string, unknown>): ToolCall
+```
+
+<ParamField path="value" type="string | object" required>
+  A JSON string or a plain object (auto-serialized).
+</ParamField>
+
+**Example:**
+
+```typescript
+tc.args({ city: 'San Francisco' });
+```
+
+#### result
+
+Set the return value from the tool.
+
+```typescript
+toolCall.result(value: string | Record<string, unknown>): ToolCall
+```
+
+<ParamField path="value" type="string | object" required>
+  A JSON string or a plain object (auto-serialized).
+</ParamField>
+
+**Example:**
+
+```typescript
+tc.result({ temp: 72, unit: 'F' });
+```
+
+#### status
+
+Set the outcome status code and optional message.
+
+```typescript
+toolCall.status(code: number, message?: string): ToolCall
+```
+
+#### endTime
+
+Override the tool call's end time.
+
+```typescript
+toolCall.endTime(date: Date): ToolCall
+```
+
+#### end
+
+Finalize this tool call. A tool name must have been set.
+
+```typescript
+toolCall.end(): void
+```
+
+<Warning>
+  Throws if the tool call has already been ended, or if no tool name was set.
+</Warning>
+
+#### error
+
+Mark this tool call as errored (status code `2`).
+
+```typescript
+toolCall.error(message?: string): void
+```
+
+## Factory Pattern API
+
+### sendRun
+
+Send a complete run (with optional nested steps and tool calls) in a single request. Use this when all data is already available.
+
+```typescript
+async function sendRun(input: RunInput): Promise<void>
+```
+
+<ParamField path="input" type="RunInput" required>
+  <Expandable title="properties">
+    <ParamField path="runId" type="string" optional>
+      Custom run identifier. Defaults to a random UUID.
+    </ParamField>
+    
+    <ParamField path="sessionId" type="string" optional>
+      Session identifier to group related runs.
+    </ParamField>
+    
+    <ParamField path="conversational" type="boolean" optional>
+      Whether this run is part of a multi-turn conversation.
+    </ParamField>
+    
+    <ParamField path="prompt" type="object" required>
+      The user prompt/input that initiated the run.
+      <Expandable title="properties">
+        <ParamField path="user_prompt" type="string" required>
+          The user's input.
+        </ParamField>
+        <ParamField path="system_prompt" type="string" optional>
+          Optional system prompt.
+        </ParamField>
+      </Expandable>
+    </ParamField>
+    
+    <ParamField path="response" type="string" optional>
+      The agent's final response.
+    </ParamField>
+    
+    <ParamField path="startTime" type="Date | string" required>
+      When the run started (ISO-8601 string or Date).
+    </ParamField>
+    
+    <ParamField path="endTime" type="Date | string" required>
+      When the run finished (ISO-8601 string or Date).
+    </ParamField>
+    
+    <ParamField path="statusCode" type="number" optional>
+      Outcome status code. `0` for success (default), `2` for error.
+    </ParamField>
+    
+    <ParamField path="statusMessage" type="string" optional>
+      Human-readable status/error message.
+    </ParamField>
+    
+    <ParamField path="metadata" type="Record<string, string>" optional>
+      Arbitrary key-value metadata.
+    </ParamField>
+    
+    <ParamField path="steps" type="StepInput[]" optional>
+      LLM steps that occurred during the run. See [StepInput](#stepinput).
+    </ParamField>
+    
+    <ParamField path="toolCalls" type="ToolCallInput[]" optional>
+      Tool calls that occurred during the run. See [ToolCallInput](#toolcallinput).
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+**Example:**
+
+```typescript
+await sendRun({
+  prompt: { user_prompt: 'What\'s the weather?' },
+  response: '72°F in SF',
+  startTime: new Date('2025-01-01T00:00:00Z'),
+  endTime: new Date('2025-01-01T00:00:01Z'),
+  steps: [{
+    prompt: '...',
+    response: '...',
+    model: 'gpt-4o',
+    startTime: new Date('2025-01-01T00:00:00Z'),
+    endTime: new Date('2025-01-01T00:00:01Z'),
+  }],
+});
+```
+
+### sendStep
+
+Send a single step independently. Requires `runId`.
+
+```typescript
+async function sendStep(input: StepInput & { runId: string }): Promise<void>
+```
+
+<ParamField path="input" type="StepInput & { runId: string }" required>
+  <Expandable title="properties">
+    <ParamField path="runId" type="string" required>
+      The parent run identifier.
+    </ParamField>
+    
+    <ParamField path="stepId" type="string" optional>
+      Custom step identifier. Defaults to a random UUID.
+    </ParamField>
+    
+    <ParamField path="prompt" type="string" required>
+      The prompt sent to the LLM.
+    </ParamField>
+    
+    <ParamField path="response" type="string" required>
+      The LLM's response.
+    </ParamField>
+    
+    <ParamField path="startTime" type="Date | string" required>
+      When the step started.
+    </ParamField>
+    
+    <ParamField path="endTime" type="Date | string" required>
+      When the step finished.
+    </ParamField>
+    
+    <ParamField path="statusCode" type="number" optional>
+      Status code: `0` for success (default), `2` for error.
+    </ParamField>
+    
+    <ParamField path="model" type="ModelConfig" optional>
+      Which model was used. String or object with `requested` and `used`.
+    </ParamField>
+    
+    <ParamField path="finishReason" type="string" optional>
+      The model's finish/stop reason.
+    </ParamField>
+    
+    <ParamField path="tokens" type="TokenUsage" optional>
+      Token usage breakdown.
+    </ParamField>
+    
+    <ParamField path="cost" type="number" optional>
+      Actual cost of this step in USD.
+    </ParamField>
+    
+    <ParamField path="toolDefinitions" type="string | unknown[]" optional>
+      Tool definitions available to the model.
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+**Example:**
+
+```typescript
+await sendStep({
+  runId: 'run_abc',
+  prompt: '...',
+  response: '...',
+  model: 'gpt-4o',
+  startTime: new Date(),
+  endTime: new Date(),
+});
+```
+
+### sendToolCall
+
+Send a single tool call independently. Requires `runId`.
+
+```typescript
+async function sendToolCall(input: ToolCallInput & { runId: string }): Promise<void>
+```
+
+<ParamField path="input" type="ToolCallInput & { runId: string }" required>
+  <Expandable title="properties">
+    <ParamField path="runId" type="string" required>
+      The parent run identifier.
+    </ParamField>
+    
+    <ParamField path="toolCallId" type="string" optional>
+      Custom tool call identifier. Defaults to a random UUID.
+    </ParamField>
+    
+    <ParamField path="name" type="string" required>
+      The name of the tool that was invoked.
+    </ParamField>
+    
+    <ParamField path="startTime" type="Date | string" required>
+      When the tool call started.
+    </ParamField>
+    
+    <ParamField path="endTime" type="Date | string" required>
+      When the tool call finished.
+    </ParamField>
+    
+    <ParamField path="statusCode" type="number" optional>
+      Status code: `0` for success (default), `2` for error.
+    </ParamField>
+    
+    <ParamField path="args" type="string | Record<string, unknown>" optional>
+      Arguments passed to the tool.
+    </ParamField>
+    
+    <ParamField path="result" type="string | Record<string, unknown>" optional>
+      Return value from the tool.
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+**Example:**
+
+```typescript
+await sendToolCall({
+  runId: 'run_abc',
+  name: 'search',
+  args: { query: 'weather' },
+  result: { temp: 72 },
+  startTime: new Date(),
+  endTime: new Date(),
+});
+```
+
+### submitFeedback
+
+Submit user feedback for a specific run.
+
+```typescript
+function submitFeedback(params: FeedbackParams): Promise<void>
+```
+
+<ParamField path="params" type="FeedbackParams" required>
+  <Expandable title="properties">
+    <ParamField path="runId" type="string" required>
+      The unique identifier of the run to attach feedback to.
+    </ParamField>
+    
+    <ParamField path="score" type="number" optional>
+      Numerical score (e.g., 1-5 rating).
+    </ParamField>
+    
+    <ParamField path="comment" type="string" optional>
+      Text feedback from the user.
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+## Environment Variables
+
+<ParamField path="TCC_API_KEY" type="string" required>
+  Your Context Company API key. Get one from the [dashboard](https://app.thecontext.company).
+</ParamField>
+
+<ParamField path="TCC_URL" type="string" optional>
+  Custom ingestion endpoint URL. Overrides the default endpoint.
+</ParamField>
+
+<ParamField path="TCC_DEBUG" type="boolean" optional>
+  Enable debug logging. Set to `true` or `1`.
+</ParamField>
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="View Dashboard" icon="chart-line" href="https://app.thecontext.company">
+    View your instrumented runs in the dashboard
+  </Card>
+  <Card title="Metadata" icon="lightbulb" href="/guides/metadata">
+    Learn about adding metadata to traces
+  </Card>
+</CardGroup>

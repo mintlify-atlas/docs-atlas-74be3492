@@ -1,0 +1,816 @@
+---
+title: 'Python SDK'
+description: 'Complete reference for Observatory Python package'
+icon: 'python'
+---
+
+The `contextcompany` Python package provides manual instrumentation for AI agent observability.
+
+## Installation
+
+```bash
+pip install contextcompany
+```
+
+## Package Overview
+
+<CardGroup cols={2}>
+  <Card title="run()" icon="play" href="#run">
+    Track end-to-end agent executions
+  </Card>
+  <Card title="step()" icon="stairs" href="#step">
+    Instrument individual LLM calls
+  </Card>
+  <Card title="tool_call()" icon="wrench" href="#tool-call">
+    Track tool and function invocations
+  </Card>
+  <Card title="submit_feedback()" icon="comment" href="#feedback">
+    Collect user feedback on runs
+  </Card>
+</CardGroup>
+
+---
+
+## Core Functions
+
+### run()
+
+Create a new run to track an end-to-end agent execution.
+
+```python
+from contextcompany import run
+
+r = run(
+    run_id: Optional[str] = None,
+    session_id: Optional[str] = None,
+    conversational: Optional[bool] = None,
+    api_key: Optional[str] = None,
+    tcc_url: Optional[str] = None
+)
+```
+
+<ParamField path="run_id" type="str">
+  Custom run identifier. Auto-generates a UUID if omitted.
+</ParamField>
+
+<ParamField path="session_id" type="str">
+  Group multiple runs into a logical session (e.g., a conversation).
+</ParamField>
+
+<ParamField path="conversational" type="bool">
+  Mark this run as part of a multi-turn conversation.
+</ParamField>
+
+<ParamField path="api_key" type="str">
+  TCC API key. Defaults to `TCC_API_KEY` environment variable.
+</ParamField>
+
+<ParamField path="tcc_url" type="str">
+  Custom ingestion endpoint URL.
+</ParamField>
+
+#### Run Methods
+
+<ResponseField name="prompt" type="method">
+  Set the user prompt that initiated the run.
+
+  ```python
+  r.prompt(
+      user_prompt: str,
+      system_prompt: Optional[str] = None
+  ) -> Run
+  ```
+
+  <Expandable title="Example">
+    ```python
+    r.prompt('What is the weather in SF?')
+    # or with system prompt
+    r.prompt(
+        user_prompt='Summarize this article',
+        system_prompt='You are a helpful assistant'
+    )
+    ```
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="response" type="method">
+  Set the agent's final response to the user.
+
+  ```python
+  r.response(text: str) -> Run
+  ```
+</ResponseField>
+
+<ResponseField name="metadata" type="method">
+  Attach key-value metadata to the run. Values must be strings.
+
+  ```python
+  r.metadata(
+      data: Optional[Dict[str, str]] = None,
+      **kwargs: str
+  ) -> Run
+  ```
+
+  <Expandable title="Example">
+    ```python
+    r.metadata({'agent': 'weather-bot', 'version': '1.0'})
+    # or use kwargs
+    r.metadata(agent='weather-bot', version='1.0')
+    ```
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="status" type="method">
+  Set the outcome status code and optional message.
+
+  ```python
+  r.status(
+      code: int,
+      message: Optional[str] = None
+  ) -> Run
+  ```
+
+  - `0` = success (default)
+  - `2` = error
+</ResponseField>
+
+<ResponseField name="step" type="method">
+  Create a new Step attached to this run.
+
+  ```python
+  r.step(step_id: Optional[str] = None) -> Step
+  ```
+</ResponseField>
+
+<ResponseField name="tool_call" type="method">
+  Create a new ToolCall attached to this run.
+
+  ```python
+  r.tool_call(
+      tool_name: Optional[str] = None,
+      tool_call_id: Optional[str] = None
+  ) -> ToolCall
+  ```
+</ResponseField>
+
+<ResponseField name="feedback" type="method">
+  Submit user feedback for this run.
+
+  ```python
+  r.feedback(
+      score: Optional[Literal['thumbs_up', 'thumbs_down']] = None,
+      text: Optional[str] = None
+  ) -> bool
+  ```
+</ResponseField>
+
+<ResponseField name="end" type="method">
+  Finalize and send the run. Requires `prompt()` to have been called.
+
+  ```python
+  r.end() -> None
+  ```
+
+  Raises `RuntimeError` if already ended or `ValueError` if prompt not set.
+</ResponseField>
+
+<ResponseField name="error" type="method">
+  End the run with error status (code `2`).
+
+  ```python
+  r.error(status_message: str = '') -> None
+  ```
+</ResponseField>
+
+<ResponseField name="run_id" type="property">
+  Read-only property that returns the run's unique identifier.
+
+  ```python
+  print(r.run_id)  # 'run_abc123'
+  ```
+</ResponseField>
+
+---
+
+### step()
+
+Create a standalone step to track an individual LLM call.
+
+```python
+from contextcompany import step
+
+s = step(
+    run_id: str,
+    step_id: Optional[str] = None,
+    api_key: Optional[str] = None,
+    tcc_url: Optional[str] = None
+)
+```
+
+<ParamField path="run_id" type="str" required>
+  The parent run identifier.
+</ParamField>
+
+<ParamField path="step_id" type="str">
+  Custom step identifier. Auto-generates a UUID if omitted.
+</ParamField>
+
+#### Step Methods
+
+<ResponseField name="prompt" type="method">
+  Set the prompt sent to the LLM.
+
+  ```python
+  s.prompt(text: str) -> Step
+  ```
+</ResponseField>
+
+<ResponseField name="response" type="method">
+  Set the LLM's response text.
+
+  ```python
+  s.response(text: str) -> Step
+  ```
+</ResponseField>
+
+<ResponseField name="model" type="method">
+  Set which model was used.
+
+  ```python
+  s.model(
+      requested: Optional[str] = None,
+      used: Optional[str] = None
+  ) -> Step
+  ```
+
+  <Expandable title="Example">
+    ```python
+    s.model(requested='gpt-4o', used='gpt-4o-2024-08-06')
+    # or just one
+    s.model(requested='gpt-4o')
+    ```
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="finish_reason" type="method">
+  Set the model's finish/stop reason.
+
+  ```python
+  s.finish_reason(reason: str) -> Step
+  ```
+
+  Example values: `'stop'`, `'length'`, `'tool_calls'`
+</ResponseField>
+
+<ResponseField name="tokens" type="method">
+  Record token usage for this step.
+
+  ```python
+  s.tokens(
+      prompt_uncached: Optional[int] = None,
+      prompt_cached: Optional[int] = None,
+      completion: Optional[int] = None
+  ) -> Step
+  ```
+
+  <Expandable title="Example">
+    ```python
+    s.tokens(
+        prompt_uncached=120,
+        prompt_cached=30,
+        completion=45
+    )
+    ```
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="cost" type="method">
+  Set the actual cost of this step in USD.
+
+  ```python
+  s.cost(real_total: float) -> Step
+  ```
+</ResponseField>
+
+<ResponseField name="tool_definitions" type="method">
+  Set the tool definitions available during this step.
+
+  ```python
+  s.tool_definitions(definitions: str) -> Step
+  ```
+
+  Pass a JSON string of tool schemas.
+</ResponseField>
+
+<ResponseField name="status" type="method">
+  Set the outcome status code and optional message.
+
+  ```python
+  s.status(
+      code: int,
+      message: Optional[str] = None
+  ) -> Step
+  ```
+</ResponseField>
+
+<ResponseField name="tool_call" type="method">
+  Create a new ToolCall attached to this step's run.
+
+  ```python
+  s.tool_call(
+      tool_name: Optional[str] = None,
+      tool_call_id: Optional[str] = None
+  ) -> ToolCall
+  ```
+</ResponseField>
+
+<ResponseField name="end" type="method">
+  Finalize and send the step. Requires both `prompt()` and `response()` to have been called.
+
+  ```python
+  s.end() -> None
+  ```
+</ResponseField>
+
+<ResponseField name="error" type="method">
+  End the step with error status (code `2`).
+
+  ```python
+  s.error(status_message: str = '') -> None
+  ```
+</ResponseField>
+
+---
+
+### tool_call()
+
+Create a standalone tool call to track a tool/function invocation.
+
+```python
+from contextcompany import tool_call
+
+tc = tool_call(
+    run_id: str,
+    tool_call_id: Optional[str] = None,
+    tool_name: Optional[str] = None,
+    api_key: Optional[str] = None,
+    tcc_url: Optional[str] = None
+)
+```
+
+<ParamField path="run_id" type="str" required>
+  The parent run identifier.
+</ParamField>
+
+<ParamField path="tool_call_id" type="str">
+  Custom tool call identifier. Auto-generates a UUID if omitted.
+</ParamField>
+
+<ParamField path="tool_name" type="str">
+  The name of the tool being invoked.
+</ParamField>
+
+#### ToolCall Methods
+
+<ResponseField name="name" type="method">
+  Set the tool name.
+
+  ```python
+  tc.name(tool_name: str) -> ToolCall
+  ```
+</ResponseField>
+
+<ResponseField name="args" type="method">
+  Set the arguments passed to the tool. Dicts are auto-serialized to JSON.
+
+  ```python
+  tc.args(value: Union[str, Dict[str, Any]]) -> ToolCall
+  ```
+
+  <Expandable title="Example">
+    ```python
+    tc.args({'city': 'San Francisco', 'units': 'metric'})
+    # or as JSON string
+    tc.args('{"city": "San Francisco"}')
+    ```
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="result" type="method">
+  Set the return value from the tool. Dicts are auto-serialized to JSON.
+
+  ```python
+  tc.result(value: Union[str, Dict[str, Any]]) -> ToolCall
+  ```
+</ResponseField>
+
+<ResponseField name="status" type="method">
+  Set the outcome status code and optional message.
+
+  ```python
+  tc.status(
+      code: int,
+      message: Optional[str] = None
+  ) -> ToolCall
+  ```
+</ResponseField>
+
+<ResponseField name="end" type="method">
+  Finalize and send the tool call. Requires `name()` to have been called.
+
+  ```python
+  tc.end() -> None
+  ```
+</ResponseField>
+
+<ResponseField name="error" type="method">
+  End the tool call with error status (code `2`).
+
+  ```python
+  tc.error(status_message: str = '') -> None
+  ```
+</ResponseField>
+
+---
+
+### submit_feedback()
+
+Submit user feedback for a run.
+
+```python
+from contextcompany import submit_feedback
+
+success = submit_feedback(
+    run_id: str,
+    score: Optional[Literal['thumbs_up', 'thumbs_down']] = None,
+    text: Optional[str] = None,
+    api_key: Optional[str] = None,
+    tcc_url: Optional[str] = None
+) -> bool
+```
+
+<ParamField path="run_id" type="str" required>
+  The run identifier to attach feedback to.
+</ParamField>
+
+<ParamField path="score" type="'thumbs_up' | 'thumbs_down'">
+  Binary feedback score.
+</ParamField>
+
+<ParamField path="text" type="str">
+  Optional feedback text (max 2000 characters).
+</ParamField>
+
+<Note>
+  At least one of `score` or `text` must be provided.
+</Note>
+
+<Expandable title="Example">
+  ```python
+  from contextcompany import submit_feedback
+
+  # Score only
+  submit_feedback(run_id='run_123', score='thumbs_up')
+
+  # Text only
+  submit_feedback(run_id='run_123', text='Great response!')
+
+  # Both
+  submit_feedback(
+      run_id='run_123',
+      score='thumbs_up',
+      text='Exactly what I needed'
+  )
+  ```
+</Expandable>
+
+---
+
+## Configuration
+
+### Environment Variables
+
+<ParamField path="TCC_API_KEY" type="str" required>
+  Your Observatory API key. Keys starting with `dev_` route to development environment.
+</ParamField>
+
+<ParamField path="TCC_URL" type="str">
+  Override the default ingestion endpoint URL.
+</ParamField>
+
+<ParamField path="TCC_FEEDBACK_URL" type="str">
+  Override the default feedback endpoint URL.
+</ParamField>
+
+<ParamField path="TCC_DEBUG" type="str">
+  Set to `'true'` to enable debug logging.
+</ParamField>
+
+### Helper Functions
+
+```python
+from contextcompany import get_api_key, get_url
+
+# Get API key from environment
+api_key = get_api_key(api_key: Optional[str] = None) -> str
+
+# Get endpoint URL with dev/prod selection
+url = get_url(
+    prod_url: str,
+    dev_url: str,
+    tcc_url: Optional[str] = None,
+    api_key: Optional[str] = None
+) -> str
+```
+
+---
+
+## Complete Examples
+
+### Basic Run
+
+```python
+from contextcompany import run
+
+r = run(session_id='session_123')
+r.prompt('What is the weather in San Francisco?')
+r.metadata(agent='weather-bot', version='1.0')
+
+# ... agent logic
+
+r.response('It is 72°F and sunny.')
+r.end()
+```
+
+### Run with Steps
+
+```python
+from contextcompany import run
+import json
+
+r = run(session_id='session_456', conversational=True)
+r.prompt('Analyze this data')
+
+# Step 1: First LLM call
+s1 = r.step()
+s1.prompt(json.dumps(messages))
+s1.response(assistant_response)
+s1.model(requested='gpt-4o', used='gpt-4o-2024-08-06')
+s1.tokens(prompt_uncached=120, prompt_cached=30, completion=45)
+s1.cost(0.0042)
+s1.end()
+
+# Step 2: Follow-up call
+s2 = r.step()
+s2.prompt(json.dumps(followup_messages))
+s2.response(followup_response)
+s2.model(requested='gpt-4o', used='gpt-4o-2024-08-06')
+s2.tokens(prompt_uncached=80, completion=30)
+s2.cost(0.0028)
+s2.end()
+
+r.response('Analysis complete.')
+r.end()
+```
+
+### Run with Tool Calls
+
+```python
+from contextcompany import run
+
+r = run()
+r.prompt('Get the weather for San Francisco')
+
+# Tool call
+tc = r.tool_call('get_weather')
+tc.args({'city': 'San Francisco', 'units': 'imperial'})
+
+# Execute tool
+weather_data = {'temp': 72, 'condition': 'sunny'}
+
+tc.result(weather_data)
+tc.end()
+
+r.response('It is 72°F and sunny in San Francisco.')
+r.end()
+```
+
+### Error Handling
+
+```python
+from contextcompany import run
+
+r = run()
+
+try:
+    r.prompt('Process this data')
+    # ... agent logic that might fail
+    result = process_data()
+    r.response(result)
+    r.end()
+except Exception as e:
+    r.error(f'Processing failed: {str(e)}')
+```
+
+### Feedback Collection
+
+```python
+from contextcompany import run, submit_feedback
+
+# Execute run
+r = run()
+r.prompt('Help me with this task')
+r.response('Here is how to do it...')
+r.end()
+
+# Later, collect feedback
+success = submit_feedback(
+    run_id=r.run_id,
+    score='thumbs_up',
+    text='Very helpful!'
+)
+
+if success:
+    print('Feedback submitted')
+```
+
+### Standalone Step (Advanced)
+
+```python
+from contextcompany import step
+import json
+
+# Create a step independently
+s = step(run_id='run_existing_123')
+s.prompt(json.dumps(messages))
+s.response(response_text)
+s.model(requested='claude-3-5-sonnet')
+s.tokens(prompt_uncached=150, completion=60)
+s.finish_reason('stop')
+s.end()
+```
+
+---
+
+## LiteLLM Integration
+
+Observatory provides a callback for LiteLLM that automatically exports each LLM call as an OpenTelemetry span.
+
+### Installation
+
+```bash
+pip install contextcompany litellm
+```
+
+### Usage
+
+```python
+from contextcompany.litellm import TCCCallback
+from contextcompany import run
+import litellm
+
+# Configure LiteLLM with TCC callback
+litellm.callbacks = [TCCCallback()]
+
+# Create a run
+r = run()
+r.prompt('What is the capital of France?')
+
+# Make LiteLLM call with run_id in metadata
+response = litellm.completion(
+    model='gpt-4o',
+    messages=[{'role': 'user', 'content': 'What is the capital of France?'}],
+    metadata={'tcc.runId': r.run_id}  # Link to run
+)
+
+r.response(response.choices[0].message.content)
+r.end()
+```
+
+### TCCCallback
+
+```python
+from contextcompany.litellm import TCCCallback
+
+callback = TCCCallback(
+    api_key: Optional[str] = None,
+    endpoint: Optional[str] = None,
+    service_name: str = 'litellm'
+)
+```
+
+<ParamField path="api_key" type="str">
+  TCC API key. Defaults to `TCC_API_KEY` environment variable.
+</ParamField>
+
+<ParamField path="endpoint" type="str">
+  Custom OTLP endpoint URL. Auto-detects based on API key.
+</ParamField>
+
+<ParamField path="service_name" type="str">
+  OpenTelemetry service name (default: `'litellm'`).
+</ParamField>
+
+### Linking LLM Calls to Runs
+
+Pass the run ID in the `metadata` parameter:
+
+```python
+# Option 1: tcc.runId
+response = litellm.completion(
+    model='gpt-4',
+    messages=[...],
+    metadata={'tcc.runId': r.run_id}
+)
+
+# Option 2: tcc.run_id (snake_case)
+response = litellm.completion(
+    model='gpt-4',
+    messages=[...],
+    metadata={'tcc.run_id': r.run_id}
+)
+```
+
+---
+
+## Best Practices
+
+### Session Tracking
+
+Group related runs into sessions for multi-turn conversations:
+
+```python
+from contextcompany import run
+import uuid
+
+session_id = str(uuid.uuid4())
+
+# Turn 1
+r1 = run(session_id=session_id, conversational=True)
+r1.prompt('Hello')
+r1.response('Hi! How can I help?')
+r1.end()
+
+# Turn 2 (same session)
+r2 = run(session_id=session_id, conversational=True)
+r2.prompt('What is the weather?')
+r2.response('It is sunny.')
+r2.end()
+```
+
+### Metadata for Filtering
+
+Use metadata to add searchable context:
+
+```python
+r.metadata(
+    user_id='user_123',
+    agent_version='2.1.0',
+    environment='production',
+    feature_flag='new-model'
+)
+```
+
+### Token Tracking
+
+Always report token usage for cost tracking:
+
+```python
+s.tokens(
+    prompt_uncached=response.usage.prompt_tokens,
+    completion=response.usage.completion_tokens
+)
+```
+
+### Error Reporting
+
+Use `.error()` instead of `.end()` when failures occur:
+
+```python
+try:
+    # agent logic
+    r.end()
+except ValidationError as e:
+    r.error(f'Validation failed: {e}')
+except Exception as e:
+    r.error(f'Unexpected error: {e}')
+```
+
+---
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="TypeScript SDKs" icon="js" href="/sdks/typescript">
+    TypeScript SDK reference documentation
+  </Card>
+  <Card title="Quickstart" icon="rocket" href="/quickstart">
+    Get started with Observatory in 5 minutes
+  </Card>
+  <Card title="Python API" icon="code" href="/api/python/overview">
+    Complete Python API reference
+  </Card>
+  <Card title="Configuration" icon="book" href="/guides/configuration">
+    Configuration guide
+  </Card>
+</CardGroup>
